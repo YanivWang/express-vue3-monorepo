@@ -39,14 +39,14 @@ export function usePostEditorForm(editor: () => PostEditorBridge | null) {
     return editor()?.getText()?.trim() ?? "";
   }
 
-  /** 快照用于判断脏状态；正文取编辑器现值，取不到时回落到初始内容 */
+  /** 快照用于判断脏状态；正文取编辑器现值，未就绪时回落到初始内容 */
   function takeSnapshot(): string {
     return JSON.stringify({
       title: form.title,
       categoryId: form.categoryId,
       published: form.published,
       coverUrl: coverUrl.value,
-      contentHtml: editor()?.getHTML() ?? editorInitialContent.value,
+      contentHtml: getEditorContentHtml() || editorInitialContent.value,
     });
   }
 
@@ -60,9 +60,9 @@ export function usePostEditorForm(editor: () => PostEditorBridge | null) {
     dirty.value = false;
   }
 
-  function refreshEditorBodyState() {
+  function refreshEditorBodyState(latestHtml?: string) {
     const plain = getEditorPlainText();
-    const html = getEditorContentHtml() || editorInitialContent.value;
+    const html = latestHtml?.trim() || getEditorContentHtml() || editorInitialContent.value;
     editorBodyFilled.value = !isPostEditorBodyEmpty(html, plain);
   }
 

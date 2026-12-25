@@ -83,7 +83,7 @@ export function usePostEditorDraft(
     }
   }
 
-  // 表单字段一变就标脏并排定一次自动保存（正文的变化走编辑器 update 事件）
+  // 表单字段一变就标脏并排定一次自动保存（正文的变化走编辑器 update-html 事件）
   watch(
     () =>
       [

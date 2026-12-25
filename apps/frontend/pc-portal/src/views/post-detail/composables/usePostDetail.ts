@@ -6,20 +6,19 @@ import { useRouter } from "vue-router";
 import { deletePost, fetchPostById } from "@/api/posts";
 import type { PostItem } from "@/api/types";
 import { useAuthStore } from "@/stores/auth";
-import { sanitizePostBodyHtml } from "@/utils/post-content-sanitize";
 import { parseEditorContent } from "@/utils/postEditorCover";
 
 export interface UsePostDetailOptions {
   /**
    * 文章加载成功后、loading 关闭之前执行。
    *
-   * 推荐阅读必须留在这个窗口里：正文编辑器是 `v-if="!loading"` 挂载的，
-   * 若提前放开 loading，编辑器会在推荐还没就位时先挂一次，白屏闪一下。
+   * 推荐阅读必须留在这个窗口里：正文展示组件（YanivContentView）是 `v-if="!loading"` 挂载的，
+   * 若提前放开 loading，正文会在推荐还没就位时先挂一次，白屏闪一下。
    */
   afterLoad?: (post: PostItem) => Promise<void>;
 }
 
-/** 文章主体：加载、删除、正文清洗与归属判断 */
+/** 文章主体：加载、删除、正文解析与归属判断 */
 export function usePostDetail(postId: Ref<number>, options: UsePostDetailOptions = {}) {
   const router = useRouter();
   const { claims } = storeToRefs(useAuthStore());
@@ -47,7 +46,7 @@ export function usePostDetail(postId: Ref<number>, options: UsePostDetailOptions
     const raw = post.value?.content;
     if (raw == null || raw === "") return "<p></p>";
     const { bodyHtml } = parseEditorContent(raw);
-    return sanitizePostBodyHtml(bodyHtml) || "<p></p>";
+    return bodyHtml || "<p></p>";
   });
 
   async function onDeletePost() {
