@@ -20,7 +20,7 @@
     "@tiptap/starter-kit": "^3.31.0",
     "@tiptap/vue-3": "^3.31.0",
     "@vueuse/core": "catalog:",
-    "@yanivjs/yaniv-editor": "^0.5.4",
+    "@yanivjs/yaniv-editor": "^0.5.5",
     "docx": "^9.7.1",
     "element-plus": "catalog:",
     "file-saver": "^2.0.5",
