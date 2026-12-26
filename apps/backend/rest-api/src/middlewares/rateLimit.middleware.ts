@@ -12,7 +12,7 @@
  * Redis 本就在依赖里（黑名单、RBAC 快照、刷新令牌都在用），因此计数改为共享存储，
  * 所有副本看到同一个桶。
  */
-import rateLimit, { type Logger, type Store } from "express-rate-limit";
+import { rateLimit, type Logger, type Store } from "express-rate-limit";
 import { RedisStore } from "rate-limit-redis";
 
 import { RATE_LIMIT, REFRESH_COOKIE_NAME } from "../env.js";

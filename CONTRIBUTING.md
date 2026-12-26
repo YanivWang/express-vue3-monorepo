@@ -2,7 +2,7 @@
 
 ## 环境
 
-- **Node.js**：`>=20.19.5`（以根目录 `package.json` 的 `engines` 为准；`.nvmrc` 可为 **22**）
+- **Node.js**：`>=22.12.0`（以根目录 `package.json` 的 `engines` 为准；`.nvmrc` 可为 **22**）
 - **pnpm**：`>=10.17.0`
 - **Redis**：后端启动与脚本链会加载 `apps/backend/rest-api/src/env.ts`，**`REDIS_URL` 必填**（与 `JWT_SECRET`、数据库变量等一致）；Docker 开发栈通常由 Compose 注入，本地直连示例见根目录 [`README.md`](README.md)「快速开始」环境表。
 - 安装依赖：在**仓库根目录**执行 `pnpm install`（`preinstall` 仅允许 pnpm）

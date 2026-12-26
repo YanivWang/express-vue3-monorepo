@@ -1,0 +1,68 @@
+# test:deployment 专用的全新网络和匿名卷。只把网关随机端口发布到本机。
+services:
+  mysql:
+    image: mysql:8.4
+    volumes:
+      - mysql_socket:/var/run/mysqld
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: evm_smoke
+      MYSQL_USER: evm_smoke
+      MYSQL_PASSWORD: ${SMOKE_DB_PASSWORD:?}
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  rest-api:
+    volumes:
+      - mysql_socket:/var/run/mysqld:ro
+    image: evm/rest-api:${SMOKE_TAG:-ci}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      DB_SOCKET_PATH: /var/run/mysqld/mysqld.sock
+      DB_HOST: mysql
+      DB_NAME: evm_smoke
+      DB_USER: evm_smoke
+      DB_PWD: ${SMOKE_DB_PASSWORD:?}
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${SMOKE_SECRET:?}
+      ADMIN_BOOTSTRAP_USERNAME: smoke_root
+      ADMIN_BOOTSTRAP_PASSWORD: ${SMOKE_ADMIN_PASSWORD:?}
+      TRUST_PROXY: "1"
+
+  pc-admin:
+    image: evm/pc-admin:${SMOKE_TAG:-ci}
+
+  pc-portal:
+    image: evm/pc-portal:${SMOKE_TAG:-ci}
+
+  gateway:
+    image: nginx:1.31-alpine
+    depends_on:
+      rest-api:
+        condition: service_healthy
+      pc-admin:
+        condition: service_started
+      pc-portal:
+        condition: service_started
+    ports:
+      - "127.0.0.1::2026"
+    volumes:
+      - ./nginx/gateway.prod.docker.conf:/etc/nginx/nginx.conf:ro
+
+volumes:
+  mysql_socket:

@@ -1,14 +1,29 @@
-import { describe, expect, it } from "vitest";
+import fs from "node:fs";
+
+import { describe, expect, it, vi } from "vitest";
 
 import {
   SENSITIVE_CONTENT_MSG,
   assertNoSensitiveText,
+  loadSensitiveWordList,
   sanitizeHtmlContentForStorage,
   sanitizePlainTextComment,
   sanitizeTitleForStorage,
 } from "./content-safety.js";
 
 describe("content-safety", () => {
+  it("词表不可读时明确失败，不缓存空结果，恢复读取后仍能拦截", () => {
+    const read = vi.spyOn(fs, "readFileSync").mockImplementationOnce(() => {
+      throw new Error("missing sensitive-words.txt");
+    });
+    try {
+      expect(loadSensitiveWordList).toThrow("missing sensitive-words.txt");
+    } finally {
+      read.mockRestore();
+    }
+    expect(loadSensitiveWordList()).toContain("__test_sensitive__");
+  });
+
   it("assertNoSensitiveText hits configured token", () => {
     expect(() => assertNoSensitiveText("hello __test_sensitive__ foo")).toThrowError(
       SENSITIVE_CONTENT_MSG,

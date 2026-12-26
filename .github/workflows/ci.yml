@@ -6,7 +6,7 @@ name: CI
 #             历史教训：main.ts 的顶层 await 让两个前端的生产构建坏了很久，
 #             而 verify 当时只跑 dev 侧的检查、不跑 build，于是没有任何一道门禁看得见它。
 #             前端构建现已并入 verify（并行约 10s），本地与 CI 因此天然同步。
-#   docker —— 真实构建三个镜像并把 rest-api 拉起来打通 /health。
+#   docker —— 构建开发和生产镜像，通过生产网关运行 Chromium 回归。
 #             历史教训：docker/Dockerfile 曾漏拷 packages/，pnpm 装出悬空软链使 install 假成功，
 #             tsc 报 TS2307 导致生产镜像长期构建不出来而无人发现。仅构建不启动是发现不了启动期问题的，
 #             因此这里必须真正 run 起来做冒烟。
@@ -29,9 +29,42 @@ env:
   # 与 .nvmrc / package.json engines 对齐
   NODE_VERSION: "22"
   PNPM_VERSION: "10.17.0"
+  HUSKY: "0"
+  NPM_CONFIG_REGISTRY: https://registry.npmjs.org
 
 jobs:
+  editor:
+    name: 从公开源码复现锁定的编辑器
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: YanivWang/yaniv-editor
+          ref: b39c814ec03ecfec3761d1dbe156dd8658569886 # v0.5.5
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 11.16.0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.23.2"
+          cache: pnpm
+      - name: 使用上游锁文件编译并按原发行方式打包
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm run build
+          npm pack --ignore-scripts
+          mv yanivjs-yaniv-editor-0.5.5.tgz editor.tgz
+      - uses: actions/upload-artifact@v7
+        with:
+          name: public-editor
+          path: editor.tgz
+          if-no-files-found: error
+          retention-days: 1
+
   verify:
+    needs: editor
     name: 类型 / Lint / 样式 / 格式 / 单测
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -47,8 +80,13 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
 
-      - name: 安装依赖
-        run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v8
+        with:
+          name: public-editor
+          path: scripts/ci-editor
+
+      - name: 校验编辑器 SHA-512 并冻结安装全仓
+        run: node scripts/ci-editor/install.mjs
 
       # `pnpm verify` 自己的第一步就是 build:packages（packages/* 的 dist 是 Node 侧
       # `node` 导出条件的消费目标），所以这里不再单独跑一次。
@@ -111,15 +149,19 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: pnpm
 
-      - name: 安装依赖
-        run: pnpm install --frozen-lockfile
+      - name: 仅安装后端及其 workspace 依赖
+        run: pnpm install --frozen-lockfile --filter "@express-vue3-monorepo/rest-api..."
 
-      - name: 构建 workspace 包
-        run: pnpm run build:packages
+      - name: 构建后端及其 workspace 依赖
+        run: pnpm run build
 
       # 迁移在真实 MySQL 上执行一遍，等于每次 PR 都回归了 DDL 本身
       - name: 集成测试
-        run: pnpm run test:integration
+        env:
+          DB_SERVER_PUBLIC_KEY_FILE: ${{ runner.temp }}/mysql-public.pem
+        run: |
+          docker exec "${{ job.services.mysql.id }}" cat /var/lib/mysql/public_key.pem > "$DB_SERVER_PUBLIC_KEY_FILE"
+          pnpm run test:integration
 
   audit:
     name: 依赖漏洞扫描
@@ -151,46 +193,42 @@ jobs:
         run: pnpm audit --prod --audit-level high
 
   docker:
-    name: 镜像构建与启动冒烟
+    name: 开发与生产镜像 / 部署冒烟 / Chromium
+    needs: editor
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-
-    services:
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: ci_root_pw
-          MYSQL_DATABASE: express_vue3_monorepo_ci
-          MYSQL_USER: ci_user
-          MYSQL_PASSWORD: ci_password
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci_root_pw"
-          --health-interval=5s
-          --health-timeout=5s
-          --health-retries=20
-
-      redis:
-        image: redis:7-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd="redis-cli ping"
-          --health-interval=5s
-          --health-timeout=3s
-          --health-retries=20
-
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v7
-
+      - uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+      - uses: actions/download-artifact@v8
+        with:
+          name: public-editor
+          path: scripts/ci-editor
       - uses: docker/setup-buildx-action@v4
+
+      - name: 构建开发依赖镜像
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile.dev
+          build-args: |
+            NPM_REGISTRY=https://registry.npmjs.org
+            PUBLIC_EDITOR=1
+          cache-from: type=gha,scope=dev
+          cache-to: type=gha,scope=dev,mode=max
 
       - name: 构建 rest-api 镜像
         uses: docker/build-push-action@v7
         with:
           context: .
           file: docker/Dockerfile
+          build-args: NPM_REGISTRY=https://registry.npmjs.org
           tags: evm/rest-api:ci
           load: true
           cache-from: type=gha,scope=rest-api
@@ -201,6 +239,9 @@ jobs:
         with:
           context: .
           file: docker/Dockerfile.pc-portal
+          build-args: |
+            NPM_REGISTRY=https://registry.npmjs.org
+            PUBLIC_EDITOR=1
           tags: evm/pc-portal:ci
           load: true
           cache-from: type=gha,scope=pc-portal
@@ -211,54 +252,16 @@ jobs:
         with:
           context: .
           file: docker/Dockerfile.pc-admin
+          build-args: NPM_REGISTRY=https://registry.npmjs.org
           tags: evm/pc-admin:ci
           load: true
           cache-from: type=gha,scope=pc-admin
           cache-to: type=gha,scope=pc-admin,mode=max
 
-      # 只构建不启动无法暴露「镜像装好了但跑不起来」这类问题，故必须真跑。
-      # --network host 让容器直接访问 job services 暴露在 runner localhost 上的 MySQL / Redis。
-      - name: 启动 rest-api 容器
+      - name: 安装浏览器测试工具
         run: |
-          docker run -d --name rest-api-smoke --network host \
-            -e APP_ENV=production \
-            -e NODE_ENV=production \
-            -e PORT=3000 \
-            -e JWT_SECRET="$(head -c 48 /dev/urandom | base64 | tr -d '=+/' | head -c 48)" \
-            -e DB_HOST=127.0.0.1 \
-            -e DB_PORT=3306 \
-            -e DB_NAME=express_vue3_monorepo_ci \
-            -e DB_USER=ci_user \
-            -e DB_PWD=ci_password \
-            -e REDIS_URL=redis://127.0.0.1:6379 \
-            evm/rest-api:ci
+          pnpm install --frozen-lockfile --filter express-vue3-monorepo
+          pnpm exec playwright install --with-deps --only-shell chromium
 
-      - name: 冒烟 /health 与 /ready
-        run: |
-          for i in $(seq 1 60); do
-            if curl -fsS http://127.0.0.1:3000/health > /dev/null 2>&1; then
-              echo "存活探针通过"
-              curl -fsS http://127.0.0.1:3000/ready && echo
-              # 生产默认不挂 API 文档（API_DOCS_ENABLED）。这里断言的是「测不到」——
-              # 之前反过来断言「可服务」，等于把一条本不该对外的端点写进了门禁。
-              docs_status=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/openapi.yaml)
-              if [ "$docs_status" != "404" ]; then
-                echo "::error::生产镜像不应对外提供 /openapi.yaml（实际 HTTP $docs_status）"
-                exit 1
-              fi
-              echo "API 文档在生产默认关闭（/openapi.yaml -> 404）"
-              exit 0
-            fi
-            sleep 2
-          done
-          echo "::error::rest-api 容器 120s 内未就绪，日志如下"
-          docker logs rest-api-smoke
-          exit 1
-
-      - name: 失败时导出容器日志
-        if: failure()
-        run: docker logs rest-api-smoke || true
-
-      - name: 清理
-        if: always()
-        run: docker rm -f rest-api-smoke || true
+      - name: 隔离 MySQL 与 Redis，启动三镜像和生产网关并验收
+        run: pnpm run test:deployment

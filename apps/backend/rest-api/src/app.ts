@@ -21,7 +21,10 @@ import postRoutes from "./routes/post.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
 import userRoutes from "./routes/user.routes.js";
 import { setupSwagger } from "./swagger.js";
+import { loadSensitiveWordList } from "./utils/content-safety.js";
 
+// 监听前校验镜像必需的运行资源。
+loadSensitiveWordList();
 const app = express();
 
 // Nginx/Ingress 后：TRUST_PROXY=1|true 信任一层；纯数字为 hop 数

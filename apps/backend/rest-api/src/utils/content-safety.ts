@@ -21,13 +21,8 @@ export function loadSensitiveWordList(): string[] {
   if (cachedWords) return cachedWords;
   const root = restApiPackageRoot();
   const filePath = path.join(root, "config/sensitive-words.txt");
-  let raw = "";
-  try {
-    raw = fs.readFileSync(filePath, "utf8");
-  } catch {
-    cachedWords = [];
-    return cachedWords;
-  }
+  // 文件可显式留空，但读取失败必须暴露部署错误，不能静默关闭过滤。
+  const raw = fs.readFileSync(filePath, "utf8");
   const lines = raw
     .split(/\r?\n/)
     .map((l) => l.trim())

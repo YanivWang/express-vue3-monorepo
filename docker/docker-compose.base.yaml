@@ -6,7 +6,7 @@
 # 示例 dev：在仓库根执行 pnpm docker:dev；或等价地手动执行下行命令：
 # docker compose --env-file .env.development -f docker/docker-compose.base.yaml -f docker/docker-compose.dev.yaml up -d
 #
-# mysql 不在此声明 volumes / ports / container_name，避免多环境卷合并时挂载重复路径。
+# 仅共享同一 Compose 项目内的 MySQL socket 目录，数据卷仍由各覆盖层独立声明。
 # MySQL 仅在容器网格内提供服务；下方 rest-api 默认 DB_HOST=mysql，无需在宿主安装 MySQL。
 # 开发栈（docker-compose.dev.yaml）默认已把 MySQL 3306、Redis 6379 映射到宿主，便于本机 GUI 工具或「宿主 Node」直连；不需要时可注释掉对应 ports。
 # rest-api 不声明 ports / env_file / APP_ENV，由各环境覆盖。
@@ -14,6 +14,8 @@
 services:
   mysql:
     image: mysql:8.4
+    volumes:
+      - mysql_socket:/var/run/mysqld
     restart: unless-stopped
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
@@ -59,11 +61,14 @@ services:
   # redis://:密码@redis:6379 — 无 ACL 用户名时 userinfo 为「空用户 + 密码」
 
   rest-api:
+    volumes:
+      - mysql_socket:/var/run/mysqld:ro
     build:
       context: ..
       dockerfile: docker/Dockerfile
     restart: unless-stopped
     environment:
+      DB_SOCKET_PATH: /var/run/mysqld/mysqld.sock
       DB_HOST: mysql # 后端在Docker网络里通过mysql这个服务名访问Mysql
 
       # 因为后端是在 Docker 网络内部访问 Redis，不走宿主机端口映射（密码与 redis 服务 requirepass 一致）。
@@ -76,3 +81,6 @@ services:
       redis:
         # 依赖 Redis
         condition: service_healthy # 等 Redis 健康检查通过后再启动后端
+
+volumes:
+  mysql_socket:

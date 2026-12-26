@@ -6,18 +6,19 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 make g+
 
 # Install pnpm via npm mirror so build does not rely on Corepack fetching from registry.npmjs.org (often flaky behind certain networks).
 ARG PNPM_VERSION=10.17.0
-RUN npm config set registry https://registry.npmmirror.com \
+ARG NPM_REGISTRY=https://registry.npmmirror.com
+RUN npm config set registry ${NPM_REGISTRY} \
   && npm install -g pnpm@${PNPM_VERSION}
 
 WORKDIR /app
 
 # 镜像内无 git：避免根目录 prepare（husky）在 pnpm install 阶段报错或无意义安装
-ENV HUSKY=0
+ENV HUSKY=0 npm_config_registry=${NPM_REGISTRY}
 
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY .npmrc ./
-# 根 package.json 的 prepare 钩子实现（生产安装缺 husky 时安静跳过）
-COPY scripts/prepare-husky.mjs scripts/prepare-husky.mjs
+# filtered install 仍会执行根 postinstall 和 prepare。
+COPY scripts/prepare-husky.mjs scripts/check-private-registry.mjs scripts/
 COPY apps/backend/rest-api/package.json apps/backend/rest-api/
 COPY apps/frontend/pc-portal/package.json apps/frontend/pc-portal/
 COPY apps/frontend/pc-admin/package.json apps/frontend/pc-admin/
@@ -25,12 +26,12 @@ COPY packages/shared/package.json packages/shared/
 COPY packages/request-core/package.json packages/request-core/
 COPY packages/js-bridge/package.json packages/js-bridge/
 COPY packages/web-monitor/package.json packages/web-monitor/
-# 预装工作区依赖，运行时 Compose 挂载源码后可复用 app_node_modules 卷。
-#
-# 整仓安装会拉到私有 scope @yanivjs/*，凭据经 BuildKit secret 注入、不落进镜像层
-# （与 Dockerfile.pc-portal 同一套安排，理由见那里的说明）。
+# CI 仅使用同校验值的公开源码构建物。本地仍可通过 BuildKit secret 访问 Verdaccio。
+COPY scripts/ci-editor/ scripts/ci-editor/
+ARG PUBLIC_EDITOR=0
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
-    pnpm install --frozen-lockfile
+    if [ "$PUBLIC_EDITOR" = 1 ]; then node scripts/ci-editor/install.mjs; \
+    else pnpm install --frozen-lockfile; fi
 
 ENV NODE_ENV=development
 ENV PORT=3000
