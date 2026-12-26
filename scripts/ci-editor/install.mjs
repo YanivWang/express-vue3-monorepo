@@ -15,6 +15,7 @@ const server = createServer((req, res) => {
     res.writeHead(404).end();
     return;
   }
+  console.log("通过回环地址提供锁定的公开编辑器包");
   res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": data.length });
   res.end(data);
 });
@@ -24,7 +25,8 @@ try {
   const registry = `http://127.0.0.1:${server.address().port}/`;
   const child = spawn("pnpm", ["install", "--frozen-lockfile", ...process.argv.slice(2)], {
     stdio: "inherit",
-    env: { ...process.env, "npm_config_@yanivjs:registry": registry },
+    // 启动 pnpm 的 shell 可能丢弃包含 @ 或冒号的环境变量。由项目 .npmrc 展开普通变量。
+    env: { ...process.env, YANIV_EDITOR_REGISTRY: registry },
   });
   const [code] = await once(child, "close");
   process.exitCode = code ?? 1;

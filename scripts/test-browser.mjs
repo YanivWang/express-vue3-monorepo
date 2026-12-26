@@ -25,7 +25,7 @@ export async function runBrowserChecks(origin, adminPassword) {
   const { category: leaf } = await request(
     "POST",
     "/admin/categories/leaves",
-    { name: "二级", parentId: category.id },
+    { name: "二级", parentId: category.id, sortOrder: 0 },
     token,
   );
   const { role } = await request(
