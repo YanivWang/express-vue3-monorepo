@@ -210,6 +210,39 @@ describe("PostsView / 编辑权限", () => {
     expect(contentInput.value).toBe("<p>正文</p>");
   });
 
+  it("保存使用详情版本，提交期间锁定编辑，版本冲突后保留输入并允许修改", async () => {
+    vi.mocked(postsApi.fetchAdminPost).mockResolvedValueOnce({
+      post: { ...OWN_POST, contentVersion: 4 },
+    });
+    let fail!: () => void;
+    vi.mocked(postsApi.updatePost).mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          fail = () => reject(new Error("版本冲突"));
+        }),
+    );
+    const { wrapper } = await mountPosts(ADMIN);
+    await button(wrapper.find(".el-table__body .el-table__row"), "编辑").trigger("click");
+    await flushPromises();
+    const dialog = wrapper.find(".el-dialog");
+    const title = dialog.find<HTMLInputElement>(".el-input__inner");
+    await title.setValue("后台未保存的文字");
+    await button(dialog, "保存").trigger("click");
+    await flushPromises();
+    const locked = title.element.disabled;
+    fail();
+    await flushPromises();
+    expect(locked).toBe(true);
+    expect(postsApi.updatePost).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ contentVersion: 4, title: "后台未保存的文字" }),
+    );
+    expect(title.element.disabled).toBe(false);
+    expect(title.element.value).toBe("后台未保存的文字");
+    expect(wrapper.find(".el-dialog").exists()).toBe(true);
+    expect(messageSpies.success).not.toHaveBeenCalled();
+  });
+
   it("保存后调用更新接口、关闭对话框并刷新列表", async () => {
     const { wrapper } = await mountPosts(ADMIN);
 
@@ -224,6 +257,7 @@ describe("PostsView / 编辑权限", () => {
     await flushPromises();
 
     expect(postsApi.updatePost).toHaveBeenCalledWith(1, {
+      contentVersion: 1,
       title: "编辑自己的文章",
       content: "<p>正文</p>",
       categoryId: 3,
@@ -324,7 +358,7 @@ describe("PostsView / 快速切换发布状态", () => {
     await sw.trigger("click");
     await flushPromises();
 
-    expect(postsApi.updatePost).toHaveBeenCalledWith(1, { published: false });
+    expect(postsApi.updatePost).toHaveBeenCalledWith(1, { published: false, contentVersion: 1 });
     expect(messageSpies.success).toHaveBeenCalledWith("已更新发布状态");
     expect(vi.mocked(postsApi.fetchAdminPostsList).mock.calls.length).toBe(2);
   });

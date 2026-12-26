@@ -1,13 +1,6 @@
 <script setup lang="ts">
-import {
-  YanivEditor,
-  type EditorAppearance,
-  type EditorColorMode,
-  type EditorMode,
-  type EditorPreset,
-  type FeatureConfig,
-} from "@yanivjs/yaniv-editor";
-import "@yanivjs/yaniv-editor/style.css";
+import { YanivContentView } from "@yanivjs/yaniv-editor/content";
+import "@yanivjs/yaniv-editor/content.css";
 import "katex/dist/katex.min.css";
 import { computed } from "vue";
 
@@ -17,35 +10,25 @@ import { authorInitial } from "../formatters";
 
 const props = defineProps<{
   post: PostItem;
-  /** 已清洗的正文 HTML */
+  /** 剥离封面段后的正文 HTML（由 YanivContentView 内置同构 HAST 清洗并渲染） */
   bodyHtml: string;
-  /** 与详情页共用的加载态：加载中不挂载编辑器，避免拿空内容初始化一次 */
+  /** 与详情页共用的加载态：加载中暂不渲染正文 */
   loading: boolean;
 }>();
-
-// 详情页只读，编辑器固定跑在预览模式
-const EDITOR_MODE: EditorMode = "preview";
-const EDITOR_PRESET: EditorPreset = "full";
-const EDITOR_APPEARANCE: EditorAppearance = "default";
-const EDITOR_COLOR_MODE: EditorColorMode = "light";
-const EDITOR_FEATURES: FeatureConfig = { ai: false };
 
 const initial = computed(() => authorInitial(props.post));
 </script>
 
 <template>
   <div class="body">
-    <section class="post-body yaniv-editor-host">
-      <YanivEditor
+    <section class="post-body">
+      <YanivContentView
         v-if="!loading"
         :key="post.id"
-        :mode="EDITOR_MODE"
-        :preset="EDITOR_PRESET"
-        :appearance="EDITOR_APPEARANCE"
-        :color-mode="EDITOR_COLOR_MODE"
-        :features="EDITOR_FEATURES"
-        locale="zh-CN"
-        :initial-content="bodyHtml"
+        as="div"
+        :content="bodyHtml"
+        appearance="default"
+        color-mode="light"
       />
     </section>
   </div>
@@ -66,31 +49,6 @@ const initial = computed(() => authorInitial(props.post));
 
 .body {
   margin-bottom: 28px;
-}
-
-.post-body.yaniv-editor-host {
-  height: auto;
-  min-height: 0;
-  overflow: visible;
-}
-
-.post-body.yaniv-editor-host :deep(.yaniv-editor.document-layout) {
-  --ye-bg-secondary: transparent;
-  --ye-doc-page-width: 100%;
-  --ye-doc-padding-top: 0;
-  --ye-doc-padding-bottom: 0;
-  --ye-doc-padding-inline: 0;
-  --ye-doc-container-padding-y: 0;
-
-  height: auto;
-  min-height: 0;
-  overflow: visible;
-  background: transparent;
-}
-
-.post-body.yaniv-editor-host :deep(.yaniv-editor__workspace),
-.post-body.yaniv-editor-host :deep(.document-container) {
-  overflow: visible;
 }
 
 .disclaimer {

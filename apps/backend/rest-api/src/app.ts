@@ -4,6 +4,7 @@ import cors from "cors";
 import express, { type RequestHandler } from "express";
 import helmet from "helmet";
 
+import { JSON_LIMIT_BYTES } from "./config/body-limits.js";
 import { uploadsRoot } from "./config/upload.config.js";
 import { TRUST_PROXY, getCorsOriginOption } from "./env.js";
 import { compressionMiddleware } from "./middlewares/compression.middleware.js";
@@ -20,7 +21,10 @@ import postRoutes from "./routes/post.routes.js";
 import uploadRoutes from "./routes/upload.routes.js";
 import userRoutes from "./routes/user.routes.js";
 import { setupSwagger } from "./swagger.js";
+import { loadSensitiveWordList } from "./utils/content-safety.js";
 
+// 监听前校验镜像必需的运行资源。
+loadSensitiveWordList();
 const app = express();
 
 // Nginx/Ingress 后：TRUST_PROXY=1|true 信任一层；纯数字为 hop 数
@@ -83,7 +87,7 @@ app.use(
 app.use(healthRoutes);
 app.use(globalRateLimitMiddleware);
 app.use(compressionMiddleware);
-app.use(express.json());
+app.use(express.json({ limit: JSON_LIMIT_BYTES }));
 setupSwagger(app);
 
 app.use("/api", authRoutes);

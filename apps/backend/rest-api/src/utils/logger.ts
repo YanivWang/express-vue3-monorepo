@@ -22,27 +22,16 @@ if (fileLoggingEnabled) {
 
 const { combine, timestamp, errors, json, colorize, printf } = winston.format;
 
-/** JSON 序列化时 Error 的 message/stack 不可枚举会丢失，转成普通对象再记日志 */
-export function serializeError(value: unknown): unknown {
-  if (!(value instanceof Error)) {
-    return value;
+/** 只记录诊断字段。数据库异常的消息、堆栈首行和嵌套原因都可能带 SQL 或原文。 */
+export function serializeError(value: unknown): Record<string, unknown> {
+  if (!(value instanceof Error)) return { name: "UnknownError" };
+  const err = value as Error & { code?: unknown; original?: { code?: unknown } };
+  const code = err.original?.code ?? err.code;
+  const info = { name: err.name, code: typeof code === "string" ? code : undefined };
+  if (err.name.startsWith("Sequelize") || "sql" in err || "parameters" in err) {
+    return info;
   }
-  const err = value as Error & Record<string, unknown>;
-  const out: Record<string, unknown> = {
-    name: err.name,
-    message: err.message,
-    stack: err.stack,
-  };
-  for (const key of Object.keys(err)) {
-    if (Object.prototype.hasOwnProperty.call(out, key)) continue;
-    const v = err[key];
-    out[key] = v instanceof Error ? serializeError(v) : v;
-  }
-  if ("cause" in err && err.cause !== undefined) {
-    const { cause } = err;
-    out.cause = cause instanceof Error ? serializeError(cause) : cause;
-  }
-  return out;
+  return { ...info, message: err.message, stack: err.stack };
 }
 
 const consoleFormat = printf(({ level, message, timestamp: ts, stack, ...meta }) => {

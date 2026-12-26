@@ -8,9 +8,9 @@ import { defineComponent, h, ref, watch } from "vue";
  * 而我们真正要守住的是「宿主组件怎么用它」——传什么内容进去、拿什么内容出来。
  *
  * 因此挡板保留三件事：
- * 1. 把 initial-content 原样渲染出来，正文清洗结果可断言；
+ * 1. 把 initial-content 原样渲染出来，正文回显结果可断言；
  * 2. 暴露 getHTML / getText，宿主的 editorRef 调用链保持可用；
- * 3. 编辑态给一个真实输入框，用例能像用户一样敲字并触发 update 事件。
+ * 3. 编辑态给一个真实输入框，用例能像用户一样敲字并触发 update-html 事件。
  */
 export const YanivEditor = defineComponent({
   name: "YanivEditorStub",
@@ -25,7 +25,7 @@ export const YanivEditor = defineComponent({
     uploadImage: { type: Function, default: undefined },
     uploadVideo: { type: Function, default: undefined },
   },
-  emits: ["update"],
+  emits: ["update-html"],
   setup(props, { emit, expose }) {
     const html = ref(props.initialContent);
 
@@ -56,7 +56,7 @@ export const YanivEditor = defineComponent({
               value: html.value,
               onInput: (event: Event) => {
                 html.value = (event.target as HTMLTextAreaElement).value;
-                emit("update");
+                emit("update-html", html.value);
               },
             })
           : null,

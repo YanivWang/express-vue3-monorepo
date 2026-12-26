@@ -33,6 +33,7 @@ export interface PostItem {
   categoryId: number;
   createdAt: string;
   updatedAt: string;
+  contentVersion: number;
   commentCount?: number;
   favoriteCount?: number;
   likeCount?: number;

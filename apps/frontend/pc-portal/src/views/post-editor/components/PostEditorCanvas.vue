@@ -1,12 +1,5 @@
 <script setup lang="ts">
-import {
-  YanivEditor,
-  type EditorAppearance,
-  type EditorColorMode,
-  type EditorMode,
-  type EditorPreset,
-  type FeatureConfig,
-} from "@yanivjs/yaniv-editor";
+import { YanivEditor, type YanivEditorExpose } from "@yanivjs/yaniv-editor";
 import "@yanivjs/yaniv-editor/style.css";
 import "katex/dist/katex.min.css";
 import { ref } from "vue";
@@ -22,29 +15,17 @@ defineProps<{
 
 const emit = defineEmits<{
   "update:title": [value: string];
-  /** 正文有变动（内容不随事件走，宿主用 getHTML 现取） */
-  contentChange: [];
+  /** 正文 HTML 变更（仅订阅 @update-html，避免每次击键触发多余的 getJSON() 序列化） */
+  contentChange: [html: string];
 }>();
-
-const EDITOR_MODE: EditorMode = "edit";
-const EDITOR_PRESET: EditorPreset = "full";
-const EDITOR_APPEARANCE: EditorAppearance = "default";
-const EDITOR_COLOR_MODE: EditorColorMode = "light";
-const EDITOR_FEATURES: FeatureConfig = { ai: false };
 
 const { handleUploadImage, handleUploadVideo } = usePostMediaUpload();
 
-const editorRef = ref<InstanceType<typeof YanivEditor> | null>(null);
+const editorRef = ref<YanivEditorExpose | null>(null);
 
-/**
- * 正文不进 Vue 响应式（它住在 ProseMirror 内部），
- * 宿主需要时通过这两个方法现取，与拆分前 editorRef 的用法一致。
- */
 defineExpose({
   getHTML: (): string => editorRef.value?.getHTML() ?? "",
   getText: (): string => editorRef.value?.getText() ?? "",
-  /** 编辑器实例是否已就绪，宿主据此重置脏状态基线 */
-  isReady: (): boolean => editorRef.value != null,
 });
 </script>
 
@@ -67,16 +48,16 @@ defineExpose({
       <YanivEditor
         v-if="!loading"
         ref="editorRef"
-        :mode="EDITOR_MODE"
-        :preset="EDITOR_PRESET"
-        :appearance="EDITOR_APPEARANCE"
-        :color-mode="EDITOR_COLOR_MODE"
-        :features="EDITOR_FEATURES"
+        mode="edit"
+        preset="full"
+        appearance="default"
+        color-mode="light"
+        :features="{ ai: false }"
         locale="zh-CN"
         :initial-content="initialContent"
         :upload-image="handleUploadImage"
         :upload-video="handleUploadVideo"
-        @update="emit('contentChange')"
+        @update-html="emit('contentChange', $event)"
       />
     </section>
   </article>

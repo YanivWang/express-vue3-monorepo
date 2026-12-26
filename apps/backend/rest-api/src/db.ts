@@ -1,5 +1,6 @@
 import { Sequelize } from "sequelize";
 
+import { mysqlTransport } from "./config/mysql-transport.js";
 import { runMigrations } from "./db/migrator.js";
 import { APP_ENV, DB_HOST, DB_PORT, DB_USER, DB_PWD, DB_NAME } from "./env.js";
 import { initModels } from "./models/index.js";
@@ -9,6 +10,7 @@ const sequelize = new Sequelize(DB_NAME, DB_USER, DB_PWD, {
   host: DB_HOST,
   port: DB_PORT,
   dialect: "mysql",
+  dialectOptions: mysqlTransport(),
   /**
    * Sequelize 默认把每条 SQL 直接 console.log 到 stdout：生产环境既刷屏又会把 INSERT 的字面量
    * （含用户名等）写进日志流。这里改为走统一 logger 的 debug 级别，

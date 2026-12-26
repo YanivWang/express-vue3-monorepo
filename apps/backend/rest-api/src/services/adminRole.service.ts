@@ -1,4 +1,4 @@
-import { Permission, Role, User } from "../db.js";
+import { Permission, Role, User, sequelize } from "../db.js";
 import { createHttpError } from "../middlewares/error.middleware.js";
 import {
   ROLE_SLUG_MODERATOR,
@@ -9,7 +9,7 @@ import { trimmedStringFromUnknown } from "../utils/trimmedStringFromUnknown.js";
 
 import { clearRbacSnapshotCacheForRole } from "./rbac.service.js";
 
-import type { RoleAttributes, RoleModel } from "../models/index.js";
+import type { PermissionModel, RoleAttributes, RoleModel } from "../models/index.js";
 
 /** 枚举全部权限 definition（前端矩阵） */
 export async function findAllPermissions() {
@@ -109,61 +109,53 @@ export async function updateRoleById(
   roleId: number,
   payload: { name?: unknown; isStaff?: unknown; permissionCodes?: unknown },
 ) {
-  const row = await Role.findByPk(roleId);
-  if (!row) {
-    throw createHttpError(404, "角色不存在");
-  }
-
-  const hasMeta = payload.name !== undefined || payload.isStaff !== undefined;
-  const hasPerm = payload.permissionCodes !== undefined;
-  if (!hasMeta && !hasPerm) {
-    throw createHttpError(400, "没有要更新的字段");
-  }
-
-  const next: Record<string, unknown> = {};
+  const next: Partial<Pick<RoleAttributes, "name" | "isStaff">> = {};
   if (payload.name !== undefined) {
-    const n = trimmedStringFromUnknown(payload.name);
-    if (!n) {
-      throw createHttpError(400, "名称不能为空");
-    }
-    next.name = n;
+    const name = trimmedStringFromUnknown(payload.name);
+    if (!name) throw createHttpError(400, "名称不能为空");
+    next.name = name;
   }
   if (payload.isStaff !== undefined) {
-    next.isStaff = Boolean(payload.isStaff);
+    if (typeof payload.isStaff !== "boolean") throw createHttpError(400, "职员身份须为布尔值");
+    next.isStaff = payload.isStaff;
   }
-  if (Object.keys(next).length > 0) {
-    await row.update(next);
-  }
+  const hasMeta = Object.keys(next).length > 0;
+  const { permissionCodes } = payload;
+  if (!hasMeta && permissionCodes === undefined) throw createHttpError(400, "没有要更新的字段");
 
-  if (payload.permissionCodes !== undefined) {
-    assertPermissionsAssignable(row);
-    if (!Array.isArray(payload.permissionCodes)) {
-      throw createHttpError(400, "permissionCodes 须为字符串数组");
-    }
-    // 去重后再比数量：重复项本身无害，但不去重会让「a,a」被误报成「存在无效的权限码」
-    const codes = [
-      ...new Set(payload.permissionCodes.map((c) => String(c).trim()).filter(Boolean)),
-    ];
-    const perms = await Permission.findAll({ where: { code: codes } });
-    if (perms.length !== codes.length) {
-      throw createHttpError(400, "存在无效的权限码");
-    }
-    // RoleModel 已显式声明 setPermissions（belongsToMany 生成），无需再 as unknown as 绕一圈
-    await row.setPermissions(perms);
-    //一个角色的权限变了，所有绑定这个角色的用户缓存都旧了。
-    await clearRbacSnapshotCacheForRole(roleId);
-  }
+  const updated = await sequelize.transaction(async (transaction) => {
+    // 串行化同一角色的整组替换，避免两个请求分别按旧的权限集合计算差异。
+    const row = await Role.findByPk(roleId, { transaction, lock: transaction.LOCK.UPDATE });
+    if (!row) throw createHttpError(404, "角色不存在");
 
-  return Role.findByPk(roleId, {
-    include: [
-      {
-        model: Permission,
-        as: "permissions",
-        through: { attributes: [] },
-        attributes: ["id", "code", "description"],
-      },
-    ],
+    let permissions: PermissionModel[] | undefined;
+    if (permissionCodes !== undefined) {
+      assertPermissionsAssignable(row);
+      if (!Array.isArray(permissionCodes))
+        throw createHttpError(400, "permissionCodes 须为字符串数组");
+      const codes = [...new Set(permissionCodes.map(trimmedStringFromUnknown))];
+      permissions = await Permission.findAll({ where: { code: codes }, transaction });
+      if (permissions.length !== codes.length) throw createHttpError(400, "存在无效的权限码");
+    }
+
+    if (hasMeta) await row.update(next, { transaction });
+    if (permissions) await row.setPermissions(permissions, { transaction });
+    return row.reload({
+      transaction,
+      include: [
+        {
+          model: Permission,
+          as: "permissions",
+          through: { attributes: [] },
+          attributes: ["id", "code", "description"],
+        },
+      ],
+    });
   });
+
+  // 数据库提交后再使权限快照失效。
+  if (permissionCodes !== undefined) await clearRbacSnapshotCacheForRole(roleId);
+  return updated;
 }
 
 export async function removeRoleById(roleId: number) {

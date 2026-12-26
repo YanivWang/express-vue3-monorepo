@@ -17,7 +17,7 @@ RUN npm config set registry ${NPM_REGISTRY} \
 
 WORKDIR /app
 
-ENV HUSKY=0
+ENV HUSKY=0 npm_config_registry=${NPM_REGISTRY}
 
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 # tsconfig.pkg.json 必须一起进来：packages/shared 的 tsconfig.json `extends` 它，
@@ -25,8 +25,8 @@ COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 # 解析不到 extends 会直接让 `vite build` 失败（后端镜像一直是两份一起拷的，这里漏了）。
 COPY tsconfig.base.json tsconfig.pkg.json ./
 COPY .npmrc ./
-# 根 package.json 的 prepare 钩子实现（生产安装缺 husky 时安静跳过）
-COPY scripts/prepare-husky.mjs scripts/prepare-husky.mjs
+# filtered install 仍会执行根 postinstall 和 prepare。
+COPY scripts/prepare-husky.mjs scripts/check-private-registry.mjs scripts/
 
 # 与 Dockerfile.dev 对齐：满足 lockfile 与工作区解析；实际构建仅依赖 pc-portal 子图
 COPY apps/backend/rest-api/package.json apps/backend/rest-api/
@@ -35,22 +35,12 @@ COPY apps/frontend/pc-admin/package.json apps/frontend/pc-admin/
 COPY packages/request-core/package.json packages/request-core/
 COPY packages/shared/package.json packages/shared/
 
-# `@yanivjs/*` 是私有 scope，只存在于自建 Verdaccio 上，公网 registry 没有。
-# 仓库的 .npmrc 只配了公共镜像源，因此这一步需要额外的 scope 映射与凭据，
-# 两者都在开发者的用户级 `~/.npmrc` 里——那份文件**不该**进仓库（含 authToken）。
-#
-# 所以经 BuildKit secret 挂进来：secret 只在这条 RUN 的生命周期内可见，
-# 不会写进任何镜像层，`docker history` 也翻不到。
-# 挂到 /root/.npmrc 是因为构建阶段以 root 运行，pnpm 正是从那里读用户级配置。
-#
-# secret 缺失时 pnpm 会退回仓库 .npmrc，私有包随即 404——这是有意的：
-# 与其静默装出一个缺包的镜像，不如当场失败。
-#
-# ⚠️ 这一步在 GitHub Actions 上必然失败：私仓当前绑在 127.0.0.1，runner 路由不到。
-# 待私仓迁到公网可达地址后，把 scope 映射写进仓库 .npmrc、凭据走 CI secret，
-# 即可删掉这里的 secret 挂载与 compose 里配套的 extra_hosts。
+# CI 仅使用同校验值的公开源码构建物。本地仍可通过 BuildKit secret 访问 Verdaccio。
+COPY scripts/ci-editor/ scripts/ci-editor/
+ARG PUBLIC_EDITOR=0
 RUN --mount=type=secret,id=npmrc,target=/root/.npmrc \
-    pnpm install --frozen-lockfile --filter "@express-vue3-monorepo/pc-portal..."
+    if [ "$PUBLIC_EDITOR" = 1 ]; then node scripts/ci-editor/install.mjs --filter "@express-vue3-monorepo/pc-portal..."; \
+    else pnpm install --frozen-lockfile --filter "@express-vue3-monorepo/pc-portal..."; fi
 
 COPY apps/frontend/pc-portal apps/frontend/pc-portal
 COPY packages/request-core packages/request-core

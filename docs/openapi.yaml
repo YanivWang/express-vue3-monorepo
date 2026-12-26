@@ -364,8 +364,13 @@ components:
           type: integer
         title:
           type: string
+          description: 纯文本，按文本显示
         content:
           type: string
+        contentVersion:
+          type: integer
+          minimum: 1
+          description: 文章写入版本，阅读、投票、收藏、评论不改变此值
         published:
           type: boolean
         authorId:
@@ -485,7 +490,7 @@ components:
           maxLength: 200
         content:
           type: string
-          description: trim，非空
+          description: 去除首尾空白后须非空。整个 JSON 请求体和净化后的正文分别按 UTF-8 计量，各自上限为 100 KiB。
           minLength: 1
         categoryId:
           type: integer
@@ -493,7 +498,7 @@ components:
           description: 必须为二级叶子分类 id（见 `GET /api/categories`）
         published:
           type: boolean
-          description: 可选；缺省由服务端处理（当前实现为 `Boolean(payload.published)`，未传则为 false）
+          description: 可选，未传则为 false。只接受 JSON 布尔值。
         externalSource:
           type: string
           maxLength: 64
@@ -504,14 +509,19 @@ components:
           description: 可选；与 `externalSource` 须同时提供。
     UpdatePostBody:
       type: object
-      description: 部分更新；至少提供一个字段（否则服务端 400「没有要更新的字段」）
+      description: 至少更新一个文章字段，仅提供版本号时返回 400
       properties:
+        contentVersion:
+          type: integer
+          minimum: 1
+          description: 建议回传读取时的版本。若版本已变更则返回 409，省略时兼容旧客户端。
         title:
           type: string
           minLength: 1
           maxLength: 200
         content:
           type: string
+          description: 去除首尾空白后须非空。整个 JSON 请求体和净化后的正文分别按 UTF-8 计量，各自上限为 100 KiB。
           minLength: 1
         categoryId:
           type: integer
@@ -1884,6 +1894,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MsgBody"
+        "413":
+          description: 请求体或净化后的正文超过 100 KiB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MsgBody"
         "500":
           description: 服务端异常
           content:
@@ -1895,6 +1911,7 @@ paths:
     get:
       tags: [文章]
       summary: 获取当前用户收藏的文章分页
+      description: 列表和总数只包含已发布的文章或本人撰写的草稿。其他作者撤回文章后保留收藏关系，重新发布时恢复可见。
       security:
         - bearerAuth: []
       parameters:
@@ -2059,6 +2076,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UpdatePostSuccess"
+        "409":
+          description: 文章版本已变更，保留本地输入，重新读取后选择编辑版本
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MsgBody"
         "400":
           description: id 非法、请求体校验失败、「没有要更新的字段」或 **敏感言论拦截**
           content:
@@ -2088,6 +2111,12 @@ paths:
                 msg: 无权修改该文章
         "404":
           description: 文章不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MsgBody"
+        "413":
+          description: 请求体或净化后的正文超过 100 KiB
           content:
             application/json:
               schema:

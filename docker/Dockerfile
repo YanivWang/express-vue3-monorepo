@@ -30,13 +30,13 @@ RUN npm config set registry ${NPM_REGISTRY} \
   && npm install -g pnpm@${PNPM_VERSION}
 WORKDIR /app
 # 镜像内无 git：避免根目录 prepare（husky）在 pnpm install 阶段报错
-ENV HUSKY=0
+ENV HUSKY=0 npm_config_registry=${NPM_REGISTRY}
 
 # 仅清单文件先落盘，使依赖层可被 Docker 缓存复用（源码变更不会导致重装依赖）
 FROM base AS manifests
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml .npmrc ./
-# 根 package.json 的 prepare 钩子实现（生产安装缺 husky 时安静跳过）
-COPY scripts/prepare-husky.mjs scripts/prepare-husky.mjs
+# filtered install 仍会执行根 postinstall 和 prepare。
+COPY scripts/prepare-husky.mjs scripts/check-private-registry.mjs scripts/
 COPY apps/backend/rest-api/package.json apps/backend/rest-api/
 COPY apps/frontend/pc-portal/package.json apps/frontend/pc-portal/
 COPY apps/frontend/pc-admin/package.json apps/frontend/pc-admin/
@@ -83,6 +83,8 @@ COPY --from=prod-deps --chown=node:node /app /app
 COPY --from=builder --chown=node:node /app/packages/request-core/dist packages/request-core/dist
 COPY --from=builder --chown=node:node /app/packages/shared/dist packages/shared/dist
 COPY --from=builder --chown=node:node /app/apps/backend/rest-api/dist apps/backend/rest-api/dist
+
+COPY --from=builder --chown=node:node /app/apps/backend/rest-api/config/sensitive-words.txt apps/backend/rest-api/config/sensitive-words.txt
 
 # swagger.ts 按 monorepo 根定位 docs/openapi.yaml
 COPY --chown=node:node docs docs

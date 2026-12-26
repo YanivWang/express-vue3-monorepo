@@ -109,7 +109,7 @@ const postBodySchema = z.object({
     .min(1, "标题不能为空")
     .max(200, "标题最多 200 个字符"),
   content: z.string({ error: "正文不能为空" }).trim().min(1, "正文不能为空"),
-  published: z.coerce.boolean().optional(),
+  published: z.boolean().optional(),
 });
 
 const createPostBodySchema = postBodySchema
@@ -142,6 +142,7 @@ export const updatePostSchema = z.object({
     id: idSchema,
   }),
   body: postBodySchema.partial().extend({
+    contentVersion: z.number().int().positive().optional(),
     categoryId: z.coerce
       .number({ error: "分类 ID 须为正整数" })
       .int("分类 ID 须为正整数")
@@ -177,7 +178,7 @@ export const favoritePostSchema = z.object({
     id: idSchema,
   }),
   body: z.object({
-    favorited: z.coerce.boolean(),
+    favorited: z.boolean(),
   }),
 });
 

@@ -1,6 +1,6 @@
-import { Op } from "sequelize";
+import { ForeignKeyConstraintError, Op, type Transaction } from "sequelize";
 
-import { Role, User, UserProfile } from "../db.js";
+import { Role, User, UserProfile, sequelize } from "../db.js";
 import { createHttpError } from "../middlewares/error.middleware.js";
 import { ROLE_SLUG_USER } from "../rbac/permission-codes.js";
 import { escapeMysqlLikePattern } from "../utils/escapeMysqlLike.js";
@@ -10,8 +10,10 @@ import { revokeAllSessionsForUser } from "./refresh-token.service.js";
 
 const roleBrief = ["id", "slug", "name", "isStaff"] as const;
 
-async function loadPortalTargetOrThrow(userId: number) {
+async function loadPortalTargetOrThrow(userId: number, transaction?: Transaction) {
   const row = await User.findByPk(userId, {
+    transaction,
+    lock: transaction?.LOCK.UPDATE,
     include: [{ model: Role, as: "role", attributes: [...roleBrief] }],
   });
   if (!row) {
@@ -95,10 +97,29 @@ export async function updatePortalUserById(
 }
 
 export async function removePortalUserById(id: number) {
-  await loadPortalTargetOrThrow(id);
   try {
-    await User.destroy({ where: { id } });
-  } catch {
+    await sequelize.transaction(async (transaction) => {
+      const user = await loadPortalTargetOrThrow(id, transaction);
+      // 每张明细表都以 (postId, userId) 唯一。级联删除前按实际明细原子扣减，
+      // 不改文章编辑时间。若有文章或评论阻止删号，两次扣减一起回滚。
+      const options = { transaction, replacements: { userId: id } };
+      await sequelize.query(
+        `UPDATE Posts p JOIN PostVotes v ON v.postId = p.id
+         SET p.likeCount = p.likeCount - (v.value = 1),
+             p.dislikeCount = p.dislikeCount - (v.value = -1)
+         WHERE v.userId = :userId`,
+        options,
+      );
+      await sequelize.query(
+        `UPDATE Posts p JOIN PostFavorites f ON f.postId = p.id
+         SET p.favoriteCount = p.favoriteCount - 1
+         WHERE f.userId = :userId`,
+        options,
+      );
+      await user.destroy({ transaction });
+    });
+  } catch (error) {
+    if (!(error instanceof ForeignKeyConstraintError)) throw error;
     throw createHttpError(400, "该用户仍有关联文章或评论等数据，无法删除");
   }
   /**

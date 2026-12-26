@@ -50,7 +50,7 @@
 | **契约与文档**    | OpenAPI 3.0（[`docs/openapi.yaml`](docs/openapi.yaml)）+ 运行时 Swagger UI（`/api-docs`）                                                                                                                                   |
 | **Docker 网关**   | Compose 一体拉起 **MySQL**、**Redis**、**rest-api**、**pc-portal**、**pc-admin** 与 **Nginx**；浏览器单端口访问（默认网关 **2026**），门户 `/`、管理端 **`/pc-admin/`**、API `/api` 等同源                                  |
 | **工程规范**      | ESLint 9 flat、typescript-eslint、Prettier、Stylelint、Husky、lint-staged、Commitlint（Conventional Commits）                                                                                                               |
-| **质量门禁**      | `pnpm verify`（类型 + Lint + 样式 + 格式 + 单测 + 前端生产构建）本地与 CI 同一套命令；GitHub Actions 三作业：`verify`、集成测试（真实 MySQL + Redis）、镜像构建并真实启动冒烟                                               |
+| **质量门禁**      | `pnpm verify` 与生产依赖审计、独立 MySQL/Redis 集成测试、开发和生产镜像构建、生产网关 Chromium 验收                                                                                                                         |
 | **数据与链路**    | Sequelize + MySQL，**表结构由 `src/migrations/*` 版本化管理**（不再使用 `sequelize.sync()`）；**Redis**（访问令牌黑名单、刷新令牌、RBAC 缓存）；**类目**与 **合成灌帖** 见 `pnpm db:seed-categories` 与 `pnpm db:seed-post` |
 
 ---
@@ -87,7 +87,7 @@ _评论发表、字数限制、时间正/倒序；支持回复与删除；同页
 
 ![pc-portal 写文章](docs/pc-portal-screenshots/article-editor.png)
 
-_Yaniv Editor（`@yanivjs/yaniv-editor@^0.1.3`）：`/mine/editor` 写文章（edit + 本地草稿/发布），`/posts/:id` 详情以 preview 同组件渲染；正文 HTML 入库。接入说明见 [`docs/pc-portal-yaniv-editor.md`](docs/pc-portal-yaniv-editor.md)。_
+_Yaniv Editor（`@yanivjs/yaniv-editor@^0.5.2`）：`/mine/editor` 写文章（`YanivEditor` + 本地草稿/发布），`/posts/:id` 详情以零内核 `YanivContentView`（`@yanivjs/yaniv-editor/content`）渲染；正文 HTML 入库。接入说明见 [`docs/pc-portal-yaniv-editor.md`](docs/pc-portal-yaniv-editor.md)。_
 
 ### 我的文章
 
@@ -189,7 +189,7 @@ _「权限矩阵」弹窗：为指定角色勾选一般权限（读写类目、�
 
 | 依赖             | 版本 / 说明                                                                                          |
 | ---------------- | ---------------------------------------------------------------------------------------------------- |
-| Node.js          | ≥ `20.19.5`（根目录 `.nvmrc` 可为 **22**，与 Dockerfile 对齐时推荐）                                 |
+| Node.js          | ≥ `22.12.0`（根目录 `.nvmrc` 可为 **22**，与 Dockerfile 对齐时推荐）                                 |
 | pnpm             | ≥ `10.17.0`（与根 [`package.json`](package.json) 中 `packageManager` 一致；**请勿混用** npm / yarn） |
 | Docker / Compose | 使用 `pnpm docker:*` 拉起栈时需要；镜像栈内含 MySQL、Redis、网关等                                   |
 
@@ -233,6 +233,8 @@ pnpm pc-admin:dev
 | `SHUTDOWN_DRAIN_MS`                                      | 可选；**摘流量等待**（毫秒），默认 **0**。收到 SIGTERM 后 `/ready` 立刻返回 503，但探针是轮询的——翻完就关监听会让编排层来不及摘除本实例，滚动更新期间出现零星 502。该值即留给编排层「看见并摘掉」的时间，取略大于一个就绪探针周期。单机 Compose 无需，K8s/多副本应显式配置                                                                       |
 | `LOG_TO_FILE`                                            | 可选；设为 **`1`** 时日志额外落盘到 `logs/`。默认只走 stdout（容器内写文件既看不到也留不住）                                                                                                                                                                                                                                                     |
 
+Compose 默认将 MySQL 的 Unix socket 目录只读挂载给后端（`DB_SOCKET_PATH=/var/run/mysqld/mysqld.sock`），不共享数据目录。宿主机直接连 MySQL 8.4 时，可指定本机 socket 路径，或用 `DB_SERVER_PUBLIC_KEY_FILE` 指向通过可信途径取得的服务器公钥文件，两项互斥。项目默认保留 mysql2 的连接校验。连接本仓开发容器时可通过 `docker cp express-vue3-monorepo-mysql-dev:/var/lib/mysql/public_key.pem "$HOME/evm-dev-public.pem"` 获取该实例的公钥，然后将公钥绝对路径传给宿主机进程。重建 MySQL 数据卷后需要更新公钥。
+
 若仅在 **宿主** 调试后端进程，可先 **`pnpm docker:dev`** 保持 **MySQL / Redis**，[`docker/docker-compose.dev.yaml`](docker/docker-compose.dev.yaml) 默认映射 **`3306:3306`** 与 **`6379:6379`** 到宿主；`.env.development` 设 **`DB_HOST=127.0.0.1`**，并配置 **`REDIS_URL`**（口令与 compose 中 **`REDIS_PASSWORD`**、本机 Redis 一致），再执行 **`pnpm rest-api:dev`**。不需要暴露端口时可自行注释对应 `ports`。
 
 **pc-portal / pc-admin 前端环境**（各 app 目录下的 `.env.development`，示例见 [`apps/frontend/pc-portal/.env.example`](apps/frontend/pc-portal/.env.example)）：
@@ -275,6 +277,23 @@ pnpm pc-admin:dev
 | 容器内 pnpm                                                | `pnpm docker:install` / `pnpm docker:pnpm`                                                 |
 | Docker 测试 / 生产                                         | `pnpm docker:test` / `pnpm docker:prod`                                                    |
 | **索引去重 + 清帖 + 合成灌帖（HTTP，不含类目）**           | `pnpm db:seed-post`（须 **API 已启动** 且已 **`pnpm db:seed-categories`** 或已有等价类目） |
+
+### 公开 CI 与本地验收
+
+- 本地默认从 Verdaccio 安装编辑器。公开 CI 取 [编辑器 v0.5.5 源码](https://github.com/YanivWang/yaniv-editor/tree/b39c814ec03ecfec3761d1dbe156dd8658569886)，按其锁文件构建，再用 `npm pack --ignore-scripts` 打包。只有 SHA-512 与本项目锁文件完全一致时，才从临时回环地址提供给 pnpm。CI 不访问开发机私仓，不需要 npm 密钥。升级编辑器时同步更新工作流里的提交、包文件名及私包白名单。
+- 运行 `pnpm test:deployment` 需要 Docker Compose v2、`pnpm exec playwright install chromium` 和本地三个镜像 `evm/rest-api:ci`、`evm/pc-portal:ci`、`evm/pc-admin:ci`。可用 `SMOKE_TAG` 指定其他测试标签。脚本以随机项目名启动隔离的 MySQL、Redis 和生产网关，仅监听本机临时端口，结束时移除本次项目及匿名卷。
+- 生产镜像必须带上 `apps/backend/rest-api/config/sensitive-words.txt`。缺失或不可读会阻止启动。仓库自带测试词用于验证打包和读取，正式词表由部署方维护。
+
+### 数据库升级
+
+本次升级包含 `0005` 和 `0006`。上线前备份数据库，暂停旧版本写入，等待迁移完成后再接入流量。默认由后端启动时执行，禁用自动迁移时使用 `pnpm db:migrate`。
+
+- `0005` 新增文章内容版本 `contentVersion`。更新接口接受读取时的版本，冲突返回 409。门户保留本地草稿，重新打开时可选择编辑版本。旧客户端省略版本仍可更新。
+- `0006` 一次性还原旧标题和评论的单层 HTML 转义，并按评论明细校正计数。文章正文不做批量改写。大库应预留扫描时间，回滚时若转义后的字段超长会拒绝截断。
+
+迁移 `0004-expand-post-content` 将文章正文升级为 `MEDIUMTEXT`。若设置了 `DB_AUTO_MIGRATE=0`，请在启用新版本前运行 `pnpm db:migrate`。已有正文超过 65,535 字节时，迁移拒绝回滚以避免截断。
+
+历史删号可能造成文章互动计数偏差，可在目标库执行[只读核对 SQL](apps/backend/rest-api/scripts/check-post-interactions.sql)，查看与点赞、点踩、收藏明细不符的文章。
 
 `prepare` 会安装 Husky；未执行过 `pnpm install` 则无 Git 钩子。
 
@@ -364,7 +383,7 @@ express-vue3-monorepo/
 | 目录                      | `package.json` name                   | 主要用途                                                               |
 | ------------------------- | ------------------------------------- | ---------------------------------------------------------------------- |
 | `apps/backend/rest-api`   | `@express-vue3-monorepo/rest-api`     | Express REST API；引用 shared 的 `LARGE_UPLOAD_MAX_FILE_BYTES`         |
-| `apps/frontend/pc-portal` | `@express-vue3-monorepo/pc-portal`    | PC 门户（Yaniv Editor 写文章/详情 preview、大文件上传演示等）          |
+| `apps/frontend/pc-portal` | `@express-vue3-monorepo/pc-portal`    | PC 门户（Yaniv Editor 写文章/零内核详情渲染、大文件上传演示等）        |
 | `apps/frontend/pc-admin`  | `@express-vue3-monorepo/pc-admin`     | 管理后台（RBAC 路由守卫、Docker 网关 `/pc-admin/`）                    |
 | `packages/shared`         | `@express-vue3-monorepo/shared`       | 类型、Token 存储、`createSessionAuthActions`、`createAppPcHttp`        |
 | `packages/request-core`   | `@express-vue3-monorepo/request-core` | UI 无关 HTTP 核心（axios + rest-api 响应解包）                         |

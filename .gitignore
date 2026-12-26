@@ -1,6 +1,7 @@
 # 依赖
 node_modules/
 .pnpm-store/
+scripts/ci-editor/editor.tgz
 
 # 环境变量：默认忽略 .env.*，仅放行下面两个。
 # .env.example      —— 空值模板

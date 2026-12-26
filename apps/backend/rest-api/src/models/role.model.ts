@@ -1,4 +1,10 @@
-import { DataTypes, type Model, type Optional, type Sequelize } from "sequelize";
+import {
+  DataTypes,
+  type BelongsToManySetAssociationsMixin,
+  type Model,
+  type Optional,
+  type Sequelize,
+} from "sequelize";
 
 import type { DefinedColumns } from "./model-helpers.js";
 import type { PermissionModel } from "./permission.model.js";
@@ -24,7 +30,7 @@ export type RoleModel = Model<RoleAttributes, RoleCreationAttributes> &
     /** 仅在 include: { as: "permissions" } 时存在 */
     permissions?: PermissionModel[];
     /** belongsToMany 生成的关联方法未进入 Model 类型，在此显式声明 */
-    setPermissions(permissions: PermissionModel[]): Promise<void>;
+    setPermissions: BelongsToManySetAssociationsMixin<PermissionModel, number>;
     getPermissions(): Promise<PermissionModel[]>;
   };
 

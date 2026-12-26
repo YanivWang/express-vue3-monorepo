@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ElMessage } from "element-plus";
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
 import { fetchCategories } from "@/api/categories";
@@ -12,7 +12,6 @@ import PostEditorCategoryCard from "@/views/post-editor/components/PostEditorCat
 import PostEditorChecklist from "@/views/post-editor/components/PostEditorChecklist.vue";
 import PostEditorCoverCard from "@/views/post-editor/components/PostEditorCoverCard.vue";
 import PostEditorHeader from "@/views/post-editor/components/PostEditorHeader.vue";
-import { useEditorRouteScrollLock } from "@/views/post-editor/composables/useEditorRouteScrollLock";
 import { usePostEditorCover } from "@/views/post-editor/composables/usePostEditorCover";
 import { usePostEditorDraft } from "@/views/post-editor/composables/usePostEditorDraft";
 import {
@@ -49,11 +48,9 @@ const editId = computed(() => {
 const state = usePostEditorForm(() => canvasRef.value);
 const { form, coverUrl, editorInitialContent, loading, saving, publishReady } = state;
 
-const draft = usePostEditorDraft(state, editId, () => canvasRef.value);
+const draft = usePostEditorDraft(state, editId.value, () => canvasRef.value);
 const cover = usePostEditorCover(state, draft.scheduleAutosave);
-const { saveAsDraft, saveAndPublish, leaveEditor } = usePostEditorSave(state, editId);
-
-useEditorRouteScrollLock();
+const { saveAsDraft, saveAndPublish, leaveEditor } = usePostEditorSave(state, editId, draft);
 
 const pageTitle = computed(() => (editId.value != null ? "编辑文章" : "写文章"));
 const publishButtonLabel = computed(() => (editId.value != null ? "保存并发布" : "发布"));
@@ -69,19 +66,8 @@ const leafOptions = computed(() => {
   return out;
 });
 
-/**
- * 编辑器初始化是异步的，一次同步判断往往拿到的还是空内容。
- * 连判三次（当帧 / 下一 tick / 下一动画帧）覆盖各种就绪时机。
- */
-async function refreshEditorBodyStateWhenReady() {
-  state.refreshEditorBodyState();
-  await nextTick();
-  state.refreshEditorBodyState();
-  requestAnimationFrame(() => state.refreshEditorBodyState());
-}
-
-function onEditorContentChange() {
-  state.refreshEditorBodyState();
+function onEditorContentChange(html: string) {
+  state.refreshEditorBodyState(html);
   state.markDirty();
   draft.scheduleAutosave();
 }
@@ -95,25 +81,17 @@ onMounted(async () => {
     if (editId.value != null) {
       const p = await fetchPostForEditor(editId.value);
       state.applyPost(p);
-      draft.restoreDraftIfNewerThan(editId.value, p.updatedAt);
-    } else {
-      draft.restoreDraftForNewPost();
     }
+    await draft.restoreDraft();
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : "加载失败");
     await router.push({ name: "mine" });
   } finally {
     loading.value = false;
-    await refreshEditorBodyStateWhenReady();
+    await nextTick();
+    state.refreshEditorBodyState();
     state.resetDirtyBaseline();
   }
-});
-
-// 编辑器是 v-if 挂载的，实例就绪后再校一次正文状态与脏基线
-watch(canvasRef, async (canvas) => {
-  if (canvas == null || loading.value) return;
-  await refreshEditorBodyStateWhenReady();
-  state.resetDirtyBaseline();
 });
 </script>
 

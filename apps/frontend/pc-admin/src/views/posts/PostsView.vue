@@ -62,7 +62,7 @@ function gotoComments(postId: number) {
 
 async function onPublishedQuick(row: PostItem, published: boolean) {
   try {
-    await httpPutPost(row.id, { published });
+    await httpPutPost(row.id, { published, contentVersion: row.contentVersion });
     ElMessage.success("已更新发布状态");
   } catch {
     /* 错误提示由 http 层统一弹出，这里只需保证下面的 reload 一定执行 */

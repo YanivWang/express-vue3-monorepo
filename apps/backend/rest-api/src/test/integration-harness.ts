@@ -13,6 +13,8 @@ import { AddressInfo } from "node:net";
 
 import mysql from "mysql2/promise";
 
+import { mysqlTransport } from "../config/mysql-transport.js";
+
 /** 必须在 import 应用代码之前设置好环境，因为 src/env.ts 在模块加载时即固化配置 */
 export function prepareTestEnv(databaseName: string): void {
   process.env.APP_ENV = "test";
@@ -29,14 +31,7 @@ export function prepareTestEnv(databaseName: string): void {
   process.env.DB_AUTO_MIGRATE = "0";
 }
 
-interface DbConnectionEnv {
-  host: string;
-  port: number;
-  user: string;
-  password: string;
-}
-
-function dbConnectionEnv(): DbConnectionEnv {
+function dbConnectionEnv(): mysql.ConnectionOptions {
   const missing = ["DB_HOST", "DB_USER", "DB_PWD"].filter((k) => !process.env[k]);
   if (missing.length > 0) {
     throw new Error(
@@ -45,6 +40,7 @@ function dbConnectionEnv(): DbConnectionEnv {
     );
   }
   return {
+    ...mysqlTransport(),
     host: process.env.DB_HOST ?? "127.0.0.1",
     port: Number(process.env.DB_PORT ?? 3306),
     user: process.env.DB_USER ?? "root",

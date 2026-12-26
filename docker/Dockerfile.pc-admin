@@ -17,7 +17,7 @@ RUN npm config set registry ${NPM_REGISTRY} \
 
 WORKDIR /app
 
-ENV HUSKY=0
+ENV HUSKY=0 npm_config_registry=${NPM_REGISTRY}
 
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 # tsconfig.pkg.json 必须一起进来：packages/shared 的 tsconfig.json `extends` 它，
@@ -25,8 +25,8 @@ COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 # 解析不到 extends 会直接让 `vite build` 失败（后端镜像一直是两份一起拷的，这里漏了）。
 COPY tsconfig.base.json tsconfig.pkg.json ./
 COPY .npmrc ./
-# 根 package.json 的 prepare 钩子实现（生产安装缺 husky 时安静跳过）
-COPY scripts/prepare-husky.mjs scripts/prepare-husky.mjs
+# filtered install 仍会执行根 postinstall 和 prepare。
+COPY scripts/prepare-husky.mjs scripts/check-private-registry.mjs scripts/
 
 COPY apps/backend/rest-api/package.json apps/backend/rest-api/
 COPY apps/frontend/pc-portal/package.json apps/frontend/pc-portal/

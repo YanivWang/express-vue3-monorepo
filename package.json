@@ -6,7 +6,7 @@
   "description": "pnpm workspace：apps/backend/rest-api + apps/frontend（pc-portal / pc-admin）",
   "packageManager": "pnpm@10.17.0",
   "engines": {
-    "node": ">=20.19.5",
+    "node": ">=22.12.0",
     "pnpm": ">=10.17.0"
   },
   "scripts": {
@@ -26,7 +26,8 @@
     "test:rest-api": "pnpm --filter @express-vue3-monorepo/rest-api test",
     "test:frontend": "pnpm --filter \"./apps/frontend/**\" run --if-present test",
     "test:integration": "pnpm --filter @express-vue3-monorepo/rest-api test:integration",
-    "test:all": "pnpm run test",
+    "test:all": "pnpm run test && node --test scripts/ci-editor/install.test.mjs",
+    "test:deployment": "node scripts/test-deployment.mjs",
     "typecheck": "pnpm -r --parallel run --if-present typecheck",
     "typecheck:solution": "tsc -b --pretty",
     "typecheck:packages": "pnpm -r --parallel --filter './packages/**' run --if-present typecheck",
@@ -74,6 +75,7 @@
     "globals": "catalog:",
     "husky": "catalog:",
     "lint-staged": "catalog:",
+    "playwright": "1.62.1",
     "postcss-html": "catalog:",
     "prettier": "catalog:",
     "stylelint": "catalog:",
@@ -99,10 +101,11 @@
       "只提升「传递依赖」里已知高危的那几个版本区间，键写成 pkg@range，",
       "命中的才被改写，不会顺手把别人的依赖强推到新大版本。",
       "postcss / nanoid 卡在 vue>@vue/compiler-sfc 与 docx 之下，上游未放行前只能从这里抬。",
-      "每条都对应 CI `pnpm audit --prod --audit-level high` 会拦下的一条 advisory；",
+      "Sequelize 6.37.8 仍声明 uuid 8，限定这个父包使用兼容 CommonJS 的修复版，集成测试覆盖事务。",
       "上游自己修好之后应当删掉对应行，而不是永久留着。"
     ],
     "overrides": {
+      "sequelize@6.37.8>uuid": "11.1.1",
       "postcss@<8.5.18": ">=8.5.18",
       "nanoid@<3.3.18": ">=3.3.18",
       "nanoid@>=4.0.0 <5.1.16": ">=5.1.16"
@@ -110,7 +113,7 @@
   },
   "privateRegistry": {
     "allow": [
-      "@yanivjs/yaniv-editor@0.3.2"
+      "@yanivjs/yaniv-editor@0.5.5"
     ]
   }
 }

@@ -5,11 +5,11 @@ packages:
 
 catalog:
   # ---------- 运行时（与迁入 packages 对齐） ----------
-  vue: ^3.4.31
+  vue: ^3.5.42
   pinia: ^2.2.6
   vue-router: ^4.3.3
   # 1.18.0 修复 GHSA-gcfj-64vw-6mp9（Node adapter 在拦截器克隆后会沿用继承来的 proxy）
-  axios: ^1.20.0
+  axios: ^1.22.0
   vue-i18n: ^9.14.4
   "@vueuse/core": ^10.11.0
   dayjs: ^1.11.23

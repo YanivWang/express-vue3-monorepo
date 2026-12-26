@@ -22,6 +22,8 @@ import { fileURLToPath } from "node:url";
 
 import mysql from "mysql2/promise";
 
+import { mysqlTransport } from "../src/config/mysql-transport.js";
+
 const apiRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 process.chdir(apiRoot);
 
@@ -86,6 +88,7 @@ async function main() {
     process.env.DEDUPE_INDEXES_DRY_RUN?.toLowerCase() === "true";
 
   const conn = await mysql.createConnection({
+    ...mysqlTransport(),
     host: DB_HOST,
     port: DB_PORT,
     user: DB_USER,

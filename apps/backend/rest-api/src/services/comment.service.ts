@@ -1,4 +1,4 @@
-import { Op } from "sequelize";
+import { Op, type Transaction } from "sequelize";
 
 import { Comment, Post, User, sequelize } from "../db.js";
 import { createHttpError } from "../middlewares/error.middleware.js";
@@ -6,7 +6,7 @@ import { assertNoSensitiveText, sanitizePlainTextComment } from "../utils/conten
 import { escapeMysqlLikePattern } from "../utils/escapeMysqlLike.js";
 import { trimmedStringFromUnknown } from "../utils/trimmedStringFromUnknown.js";
 
-import { findPostByIdPublic } from "./post.service.js";
+import { findPostByIdPublic, visiblePostWhere } from "./post.service.js";
 import { userHasPermissions } from "./rbac.service.js";
 
 import type {
@@ -35,9 +35,29 @@ async function canDeleteComment(
   return userHasPermissions(operatorId, ["admin.comments.delete"], "all");
 }
 
-async function syncCommentCountForPost(postId: string | number) {
-  const total = await Comment.count({ where: { postId } });
-  await Post.update({ commentCount: total }, { where: { id: postId } });
+// 每篇文章共用一个串行化点。事务的第一条查询先锁文章，再读评论，避免
+// MySQL REPEATABLE READ 在等待前创建旧快照。级联删除后按实际剩余行数计数。
+async function withCommentWrite<T>(
+  postId: number,
+  writer: (transaction: Transaction) => Promise<T>,
+  viewerId?: number,
+) {
+  return sequelize.transaction(async (transaction) => {
+    const post = await Post.findOne({
+      attributes: ["id"],
+      where: { id: postId, ...(viewerId === undefined ? {} : visiblePostWhere(viewerId)) },
+      transaction,
+      lock: transaction.LOCK.UPDATE,
+    });
+    if (!post) throw createHttpError(404, "文章不存在");
+    const result = await writer(transaction);
+    const total = await Comment.count({ where: { postId }, transaction });
+    await Post.update(
+      { commentCount: total },
+      { where: { id: postId }, transaction, silent: true },
+    );
+    return result;
+  });
 }
 
 type PostAuthorDto = { id: number; username: string; avatar?: string | null };
@@ -172,8 +192,6 @@ export async function createComment(
   authorId: number,
   payload: Record<string, unknown>,
 ) {
-  await findPostByIdPublic(postId, authorId);
-
   const contentRaw = trimmedStringFromUnknown(payload.content);
   if (!contentRaw) {
     throw createHttpError(400, "评论内容不能为空");
@@ -184,64 +202,37 @@ export async function createComment(
     throw createHttpError(400, "评论内容不能为空");
   }
 
-  let parentId: number | null = null;
-  let rootId: number | null = null;
-
-  if (payload.parentId != null) {
-    const parent = await Comment.findByPk(payload.parentId as number);
-    if (!parent || parent.postId !== Number(postId)) {
-      throw createHttpError(400, "父评论不存在或不属于该文章");
-    }
-    parentId = parent.id;
-    const pParentId = parent.parentId;
-    if (pParentId == null) {
-      rootId = parentId;
-    } else {
-      const pRoot = parent.rootId;
-      if (pRoot == null) {
-        throw createHttpError(500, "父评论缺少 rootId，数据异常");
+  return withCommentWrite(
+    Number(postId),
+    async (transaction) => {
+      let parentId: number | null = null;
+      let rootId: number | null = null;
+      let replyToUser: PostAuthorDto | null = null;
+      const include = [{ model: User, as: "author", attributes: authorAttributes }];
+      if (payload.parentId != null) {
+        const parent = await Comment.findByPk(payload.parentId as number, { transaction, include });
+        if (!parent || parent.postId !== Number(postId)) {
+          throw createHttpError(400, "父评论不存在或不属于该文章");
+        }
+        parentId = parent.id;
+        rootId = parent.parentId == null ? parent.id : parent.rootId;
+        if (rootId == null) throw createHttpError(500, "父评论缺少 rootId，数据异常");
+        replyToUser = toAuthorDto(parent.author) ?? null;
       }
-      rootId = pRoot;
-    }
-  }
 
-  const newId = await sequelize.transaction(async (t) => {
-    const comment = await Comment.create(
-      {
-        // 形参允许 string | number（路由参数来源），列是 number，这里显式收敛而非依赖驱动隐式转换
-        postId: Number(postId),
-        authorId,
-        parentId,
-        content,
-        rootId,
-      },
-      { transaction: t },
-    );
-    const id = comment.id;
-    if (parentId == null) {
-      await comment.update({ rootId: id }, { transaction: t });
-    }
-    return id;
-  });
-
-  await syncCommentCountForPost(postId);
-
-  const fresh = await Comment.findByPk(newId, {
-    include: [{ model: User, as: "author", attributes: authorAttributes }],
-  });
-  if (!fresh) {
-    throw createHttpError(500, "评论创建后读取失败");
-  }
-
-  let replyToUser: PostAuthorDto | null = null;
-  if (parentId != null) {
-    const parentRow = await Comment.findByPk(parentId, {
-      include: [{ model: User, as: "author", attributes: authorAttributes }],
-    });
-    replyToUser = toAuthorDto(parentRow?.author) ?? null;
-  }
-
-  return commentRowToJson(fresh, replyToUser);
+      const comment = await Comment.create(
+        { postId: Number(postId), authorId, parentId, content, rootId },
+        { transaction },
+      );
+      if (parentId == null) {
+        await comment.update({ rootId: comment.id }, { transaction });
+      }
+      const fresh = await Comment.findByPk(comment.id, { transaction, include });
+      if (!fresh) throw createHttpError(500, "评论创建后读取失败");
+      return commentRowToJson(fresh, replyToUser);
+    },
+    authorId,
+  );
 }
 
 export async function removeComment(
@@ -268,8 +259,14 @@ export async function removeComment(
     throw createHttpError(403, "无权删除该评论");
   }
 
-  await comment.destroy();
-  await syncCommentCountForPost(postId);
+  await withCommentWrite(post.id, async (transaction) => {
+    // 鉴权完成后可能有其他请求先删除了父评论。
+    const removed = await Comment.destroy({
+      where: { id: comment.id, postId: post.id },
+      transaction,
+    });
+    if (!removed) throw createHttpError(404, "评论不存在");
+  });
 }
 
 /** 全站评论巡查（管理端） */

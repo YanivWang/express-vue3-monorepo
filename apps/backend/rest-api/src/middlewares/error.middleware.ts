@@ -1,6 +1,7 @@
 import multer from "multer";
 import { UniqueConstraintError } from "sequelize";
 
+import { JSON_LIMIT_KIB } from "../config/body-limits.js";
 import { expressRoutePath } from "../utils/expressRoutePath.js";
 import { logger, serializeError } from "../utils/logger.js";
 import { fail } from "../utils/response.js";
@@ -32,6 +33,11 @@ export function createInternalServerError(logMessage: string): HttpAppError {
 export const errorMiddleware: ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) {
     next(error);
+    return;
+  }
+
+  if (error instanceof Error && "type" in error && error.type === "entity.too.large") {
+    fail(res, 413, `请求体不能超过 ${JSON_LIMIT_KIB} KiB，请缩短内容后重试`);
     return;
   }
 

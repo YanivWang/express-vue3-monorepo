@@ -32,6 +32,7 @@ export interface PostCategoryRef {
 
 export interface PostItem {
   id: number;
+  contentVersion: number;
   title: string;
   content: string;
   published: boolean;

@@ -21,13 +21,8 @@ export function loadSensitiveWordList(): string[] {
   if (cachedWords) return cachedWords;
   const root = restApiPackageRoot();
   const filePath = path.join(root, "config/sensitive-words.txt");
-  let raw = "";
-  try {
-    raw = fs.readFileSync(filePath, "utf8");
-  } catch {
-    cachedWords = [];
-    return cachedWords;
-  }
+  // 文件可显式留空，但读取失败必须暴露部署错误，不能静默关闭过滤。
+  const raw = fs.readFileSync(filePath, "utf8");
   const lines = raw
     .split(/\r?\n/)
     .map((l) => l.trim())
@@ -56,12 +51,21 @@ export function assertNoSensitiveText(...parts: (string | undefined)[]): void {
   }
 }
 
-/** 标题：剥离全部 HTML */
-export function sanitizeTitleForStorage(title: string): string {
-  return sanitizeHtml(title, {
+// 标题与评论由客户端作为纯文本展示。保留用户逐字输入的 &amp; 等字符串，
+// 只解开清洗器为输出 HTML 添加的那一层转义，避免重复保存改变文字。
+function stripMarkup(text: string): string {
+  return sanitizeHtml(text.replaceAll("&", "&amp;"), {
     allowedTags: [],
     allowedAttributes: {},
-  }).trim();
+  })
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&")
+    .trim();
+}
+
+export function sanitizeTitleForStorage(title: string): string {
+  return stripMarkup(title);
 }
 
 function sanitizeUploadMediaSrc(src: string | undefined): string | null {
@@ -199,7 +203,7 @@ const contentSanitizeOpts: sanitizeHtml.IOptions = {
     pre: ["class"],
     span: ["class", "style", "data-type", "data-latex", "data-block"],
     div: ["class", "style", "data-type", "data-latex", "data-block", "data-align"],
-    p: ["style", "data-text-align"],
+    p: ["style", "data-text-align", "data-post-cover"],
     h1: ["style", "id", "data-id"],
     h2: ["style", "id", "data-id"],
     h3: ["style", "id", "data-id"],
@@ -213,6 +217,11 @@ const contentSanitizeOpts: sanitizeHtml.IOptions = {
   },
   allowedStyles: contentAllowedStyles as unknown as sanitizeHtml.IOptions["allowedStyles"],
   transformTags: {
+    p(tagName, attribs) {
+      // values 白名单会把不匹配的值变成无值属性。只允许完整的封面标记。
+      if (attribs["data-post-cover"] !== "1") delete attribs["data-post-cover"];
+      return { tagName, attribs };
+    },
     a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer", target: "_blank" }),
     img: (_tagName, attribs) => transformUploadMediaTag("img", attribs),
     video: (_tagName, attribs) => transformUploadMediaTag("video", attribs),
@@ -223,7 +232,7 @@ const contentSanitizeOpts: sanitizeHtml.IOptions = {
     if (frame.tag !== "span") return false;
     const cls = frame.attribs.class ?? "";
     // 剥离代码高亮 span，保留内部文本
-    return /(?:^|\s)(?:hljs|token)(?:\s|$)/.test(cls);
+    return /(?:^|\s)(?:hljs(?:-[\w-]+)?|token)(?:\s|$)/.test(cls) ? "excludeTag" : false;
   },
 };
 
@@ -233,5 +242,5 @@ export function sanitizeHtmlContentForStorage(content: string): string {
 
 /** 纯文本评论：无格式化标签 */
 export function sanitizePlainTextComment(content: string): string {
-  return sanitizeHtml(content, { allowedTags: [], allowedAttributes: {} }).trim();
+  return stripMarkup(content);
 }

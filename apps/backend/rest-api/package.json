@@ -27,24 +27,24 @@
   "dependencies": {
     "@express-vue3-monorepo/shared": "workspace:*",
     "bcrypt": "^6.0.0",
-    "compression": "^1.8.1",
+    "compression": "^1.8.2",
     "cors": "^2.8.6",
     "cross-env": "^10.1.0",
     "dotenv": "^17.4.2",
-    "express": "4.22.2",
-    "express-rate-limit": "^8.7.0",
+    "express": "4.22.3",
+    "express-rate-limit": "^8.7.6",
     "helmet": "^8.3.0",
     "js-yaml": "^4.3.2",
     "jsonwebtoken": "^9.0.3",
-    "multer": "^2.3.0",
-    "mysql2": "^3.24.3",
+    "multer": "^2.5.0",
+    "mysql2": "^3.25.0",
     "rate-limit-redis": "^6.0.1",
     "redis": "^5.12.1",
-    "sanitize-html": "^2.17.7",
+    "sanitize-html": "^2.19.0",
     "sequelize": "^6.37.8",
     "swagger-ui-express": "^5.0.1",
     "winston": "^3.19.0",
-    "zod": "^4.5.4"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/bcrypt": "catalog:",
@@ -63,7 +63,7 @@
     "vitest": "catalog:"
   },
   "engines": {
-    "node": ">=20.19.5",
+    "node": ">=22.12.0",
     "pnpm": ">=10.17.0"
   }
 }

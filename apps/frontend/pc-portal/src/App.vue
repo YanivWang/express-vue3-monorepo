@@ -12,7 +12,8 @@ const useAppShell = computed(() => !route.meta.blankLayout);
   <AppShell v-if="useAppShell">
     <RouterView />
   </AppShell>
-  <RouterView v-else />
+  <!-- 新建与编辑使用同一个组件。切换文章时必须重建草稿归属和编辑器。 -->
+  <RouterView v-else :key="route.path" />
 </template>
 
 <style>

@@ -38,8 +38,15 @@ watch(
 </script>
 
 <template>
-  <el-dialog v-model="visible" title="编辑帖子" width="760px">
-    <el-form label-width="90px">
+  <el-dialog
+    v-model="visible"
+    title="编辑帖子"
+    width="760px"
+    :show-close="!saving"
+    :close-on-click-modal="!saving"
+    :close-on-press-escape="!saving"
+  >
+    <el-form label-width="90px" :disabled="saving">
       <el-form-item label="标题"><el-input v-model="form.title" /></el-form-item>
       <el-form-item label="正文">
         <el-input v-model="form.content" type="textarea" :rows="8" />
@@ -52,7 +59,7 @@ watch(
       <el-form-item label="发布"><el-switch v-model="form.published" /></el-form-item>
     </el-form>
     <template #footer>
-      <el-button @click="visible = false">取消</el-button>
+      <el-button :disabled="saving" @click="visible = false">取消</el-button>
       <el-button type="primary" :loading="saving" @click="$emit('save', { ...form })">
         保存
       </el-button>
