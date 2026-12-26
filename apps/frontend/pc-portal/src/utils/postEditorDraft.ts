@@ -9,13 +9,14 @@ export interface PostEditorDraft {
   savedAt: number;
 }
 
-export function draftStorageKey(postId: number | null): string {
-  return `${DRAFT_PREFIX}${postId ?? "new"}`;
+/** 旧键没有作者信息，不能把未认领的内容归给下一位登录者。 */
+export function draftStorageKey(ownerId: number, postId: number | null): string {
+  return `${DRAFT_PREFIX}user:${ownerId}:${postId ?? "new"}`;
 }
 
-export function readPostEditorDraft(postId: number | null): PostEditorDraft | null {
+export function readPostEditorDraft(key: string): PostEditorDraft | null {
   try {
-    const raw = localStorage.getItem(draftStorageKey(postId));
+    const raw = localStorage.getItem(key);
     if (raw == null || raw === "") return null;
     const parsed = JSON.parse(raw) as PostEditorDraft;
     if (typeof parsed.savedAt !== "number") return null;
@@ -25,12 +26,12 @@ export function readPostEditorDraft(postId: number | null): PostEditorDraft | nu
   }
 }
 
-export function writePostEditorDraft(postId: number | null, draft: PostEditorDraft): void {
-  localStorage.setItem(draftStorageKey(postId), JSON.stringify(draft));
+export function writePostEditorDraft(key: string, draft: PostEditorDraft): void {
+  localStorage.setItem(key, JSON.stringify(draft));
 }
 
-export function clearPostEditorDraft(postId: number | null): void {
-  localStorage.removeItem(draftStorageKey(postId));
+export function clearPostEditorDraft(key: string): void {
+  localStorage.removeItem(key);
 }
 
 export function formatDraftSavedAt(ts: number): string {

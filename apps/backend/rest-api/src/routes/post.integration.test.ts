@@ -210,3 +210,216 @@ describe("互动计数", () => {
     expect(second.body.post.likeCount).toBe(1);
   });
 });
+
+describe("收藏可见性与分页", () => {
+  it("详情初次读取后作者撤稿，浏览计数的二次读取不能返回新草稿", async () => {
+    const id = await createPost(authorToken, "读取期间撤回");
+    const { Post } = api.models;
+    // 将撤回精确放在两次读取之间，不依赖并发请求的时间差。
+    let withdrawn = false;
+    Post.addHook("afterFind", "withdrawDuringRead", async () => {
+      if (withdrawn) return;
+      withdrawn = true;
+      await Post.update({ published: false, content: "<p>仅作者可见</p>" }, { where: { id } });
+    });
+    try {
+      const res = await api.request("GET", `/api/posts/${id}`, { token: strangerToken });
+      expect(withdrawn).toBe(true);
+      expect(res.status).toBe(404);
+      expect(res.body).not.toHaveProperty("post");
+    } finally {
+      Post.removeHook("afterFind", "withdrawDuringRead");
+    }
+  });
+
+  it("撤回后仅作者可见，其他人的收藏数和分页同步变化，重新发布时恢复", async () => {
+    const reader = await registerAndLogin(api, "it_favorite_reader");
+    const kept = await createPost(authorToken, "继续公开");
+    const hidden = await createPost(authorToken, "即将撤回");
+    for (const [token, id] of [
+      [reader.token, kept],
+      [reader.token, hidden],
+      [authorToken, hidden],
+    ] as const) {
+      expect(
+        (
+          await api.request("PUT", `/api/posts/${id}/favorite`, {
+            token,
+            body: { favorited: true },
+          })
+        ).status,
+      ).toBe(200);
+    }
+    async function page(token: string, n = 1) {
+      const res = await api.request<{
+        posts: { id: number; content: string }[];
+        pagination: { total: number; totalPages: number; hasNext: boolean };
+      }>("GET", `/api/posts/favorites?limit=1&page=${n}`, { token });
+      expect(res.status).toBe(200);
+      return res.body;
+    }
+    expect((await page(reader.token)).pagination.total).toBe(2);
+    const url = `/api/posts/${hidden}`;
+    const update = (body: { published?: boolean; content?: string }) =>
+      api.request("PUT", url, { token: authorToken, body });
+    expect((await update({ published: false })).status).toBe(200);
+    expect((await update({ content: "<p>撤回后修改的草稿</p>" })).status).toBe(200);
+    expect((await api.request("GET", url, { token: reader.token })).status).toBe(404);
+    expect((await page(authorToken)).posts[0].content).toContain("撤回后修改");
+    const first = await page(reader.token);
+    expect(first.pagination).toMatchObject({ total: 1, totalPages: 1, hasNext: false });
+    expect(first.posts.map((p) => p.id)).toEqual([kept]);
+    expect((await page(reader.token, 2)).posts).toEqual([]);
+    expect((await update({ published: true })).status).toBe(200);
+    expect((await page(reader.token)).posts[0].id).toBe(hidden);
+    expect((await page(reader.token, 2)).posts[0].id).toBe(kept);
+  });
+});
+
+describe("文章写入契约", () => {
+  const submit = (content: string, published?: unknown) =>
+    api.request<{ post: { id: number; content: string; published: boolean } }>(
+      "POST",
+      "/api/posts",
+      {
+        token: authorToken,
+        body: { title: "正文往返", categoryId: leafCategoryId, content, published },
+      },
+    );
+
+  it("长中文正文可新建、修改和回读，超过请求上限给出明确提示", async () => {
+    const text = "<p>" + "文".repeat(22000) + "</p>";
+    const created = await submit(text);
+    expect(created.status).toBe(200);
+    const url = `/api/posts/${created.body.post.id}`;
+    const change = (content: string) =>
+      api.request("PUT", url, { token: authorToken, body: { content } });
+    const edited = text + "<p>后记</p>";
+    expect((await change(edited)).status).toBe(200);
+    const oversized = await change("文".repeat(35000));
+    expect(oversized.status).toBe(413);
+    expect(oversized.body.msg).toContain("100 KiB");
+    const detail = await api.request<{ post: { content: string } }>("GET", url, {
+      token: authorToken,
+    });
+    expect(detail.body.post.content).toBe(edited);
+  });
+
+  it("存在长正文时，0004 拒绝降级为 TEXT，原文保持完整", async () => {
+    const content = "<p>" + "字".repeat(22000) + "</p>";
+    const created = await submit(content);
+    expect(created.status).toBe(200);
+    const { down } = await import("../migrations/0004-expand-post-content.js");
+    await expect(down(api.models.sequelize.getQueryInterface())).rejects.toThrow(/65535/);
+    const saved = await api.models.Post.findByPk(created.body.post.id);
+    expect(saved?.content).toBe(content);
+  });
+
+  it("清洗后膨胀的 HTML 也按 UTF-8 字节校验，超限不落库", async () => {
+    const content = "<p>" + "&".repeat(22000) + "</p>";
+    expect(Buffer.byteLength(content)).toBeLessThan(102400);
+    const before = await api.models.Post.count();
+    const result = await submit(content);
+    expect(result.status).toBe(413);
+    expect(result.body.msg).toContain("100 KiB");
+    expect(await api.models.Post.count()).toBe(before);
+  });
+
+  it("专用封面段可入库、回读和移除，保留普通正文图", async () => {
+    const body = '<p>正文</p><p><img src="/uploads/inline.jpg" alt="插图" /></p>';
+    const created = await submit(
+      '<p data-post-cover="1"><img src="/uploads/cover.jpg" alt="题图" loading="lazy"/></p>' + body,
+    );
+    expect(created.status).toBe(200);
+    const url = `/api/posts/${created.body.post.id}`;
+    const read = async () =>
+      (await api.request<{ post: { content: string } }>("GET", url, { token: authorToken })).body
+        .post.content;
+    expect(await read()).toContain('<p data-post-cover="1"><img src="/uploads/cover.jpg"');
+    expect(
+      (await api.request("PUT", url, { token: authorToken, body: { content: body } })).status,
+    ).toBe(200);
+    expect(await read()).toBe(body);
+  });
+
+  it("仅接受 JSON 布尔值，默认草稿，错误的更新不改变发布状态", async () => {
+    expect((await submit("测试", "false")).status).toBe(400);
+    const created = await submit("测试");
+    expect(created.body.post.published).toBe(false);
+    const url = `/api/posts/${created.body.post.id}`;
+    for (const published of ["true", "false", 1, null]) {
+      expect(
+        (await api.request("PUT", url, { token: authorToken, body: { published } })).status,
+      ).toBe(400);
+    }
+    expect((await api.request("GET", url)).status).toBe(404);
+    for (const published of [true, false]) {
+      const result = await api.request<{ post: { published: boolean } }>("PUT", url, {
+        token: authorToken,
+        body: { published },
+      });
+      expect(result.body.post.published).toBe(published);
+    }
+  });
+});
+
+describe("删除注册用户与互动计数", () => {
+  it("注销时同步更新涉及的多篇文章，保留其他人的赞、踩和收藏", async () => {
+    const admin = await loginBootstrapAdmin();
+    const user = await registerAndLogin(api, "it_delete_reactions");
+    const first = await createPost(authorToken, "点赞和收藏");
+    const second = await createPost(authorToken, "点踩");
+    for (const token of [user.token, strangerToken]) {
+      for (const [id, vote] of [
+        [first, "like"],
+        [second, "dislike"],
+      ] as const) {
+        expect(
+          (await api.request("PUT", `/api/posts/${id}/vote`, { token, body: { vote } })).status,
+        ).toBe(200);
+      }
+      expect(
+        (
+          await api.request("PUT", `/api/posts/${first}/favorite`, {
+            token,
+            body: { favorited: true },
+          })
+        ).status,
+      ).toBe(200);
+    }
+    const url = `/api/admin/portal-users/${user.userId}`;
+    expect((await api.request("DELETE", url, { token: admin })).status).toBe(200);
+    expect((await api.request("DELETE", url, { token: admin })).status).toBe(404);
+    expect(await api.models.PostVote.count({ where: { userId: user.userId } })).toBe(0);
+    expect(await api.models.PostFavorite.count({ where: { userId: user.userId } })).toBe(0);
+    expect((await api.models.Post.findByPk(first))?.get({ plain: true })).toMatchObject({
+      likeCount: 1,
+      dislikeCount: 0,
+      favoriteCount: 1,
+    });
+    expect((await api.models.Post.findByPk(second))?.get({ plain: true })).toMatchObject({
+      dislikeCount: 1,
+      likeCount: 0,
+      favoriteCount: 0,
+    });
+  });
+
+  it("仍有文章的用户无法删除，互动明细和计数均保持原样", async () => {
+    const user = await registerAndLogin(api, "it_keep_reactions");
+    const id = await createPost(user.token, "不可删除的作者");
+    expect(
+      (
+        await api.request("PUT", `/api/posts/${id}/favorite`, {
+          token: user.token,
+          body: { favorited: true },
+        })
+      ).status,
+    ).toBe(200);
+    const result = await api.request("DELETE", `/api/admin/portal-users/${user.userId}`, {
+      token: await loginBootstrapAdmin(),
+    });
+    expect(result.status).toBe(400);
+    expect(await api.models.PostFavorite.count({ where: { postId: id } })).toBe(1);
+    expect((await api.models.Post.findByPk(id))?.favoriteCount).toBe(1);
+  });
+});

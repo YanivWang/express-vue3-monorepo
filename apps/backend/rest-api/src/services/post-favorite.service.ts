@@ -3,6 +3,8 @@ import { Transaction } from "sequelize";
 import { Category, Post, PostFavorite, User, sequelize } from "../db.js";
 import { createHttpError } from "../middlewares/error.middleware.js";
 
+import { visiblePostWhere } from "./post.service.js";
+
 const authorAttributes = ["id", "username", "avatar"];
 const categoryAttributes = ["id", "name"];
 
@@ -40,23 +42,25 @@ export async function setPostFavorite(userId: number, postId: number, favorited:
 
 export async function findFavoritePostsPage(userId: number, page: number, limit: number) {
   const offset = (page - 1) * limit;
-  const [total, rows] = await Promise.all([
-    PostFavorite.count({ where: { userId } }),
-    PostFavorite.findAll({
-      where: { userId },
-      order: [["createdAt", "DESC"]],
-      limit,
-      offset,
-      include: [
-        {
-          model: Post,
-          as: "post",
-          required: true,
-          include: [postIncludeAuthor, postIncludeCategory],
-        },
-      ],
-    }),
-  ]);
+  // 在分页前过滤关联文章，避免空页，并让计数查询与明细查询共用相同条件。
+  const { count: total, rows } = await PostFavorite.findAndCountAll({
+    where: { userId },
+    order: [
+      ["createdAt", "DESC"],
+      ["id", "DESC"],
+    ],
+    limit,
+    offset,
+    include: [
+      {
+        model: Post,
+        as: "post",
+        required: true,
+        where: visiblePostWhere(userId),
+        include: [postIncludeAuthor, postIncludeCategory],
+      },
+    ],
+  });
   // include 的 required: true 保证 post 必然存在；这里做一次显式收窄以满足类型
   const posts = rows.flatMap((r) => (r.post ? [r.post] : []));
   const totalPages = total === 0 ? 0 : Math.ceil(total / limit);

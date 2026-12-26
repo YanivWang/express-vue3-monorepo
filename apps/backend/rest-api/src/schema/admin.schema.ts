@@ -171,7 +171,7 @@ export const adminRolesCreateSchema = z.object({
       .min(1)
       .max(64)
       .regex(/^[a-z0-9_-]+$/, "slug 仅允许小写字母、数字、下划线与连字符"),
-    isStaff: z.coerce.boolean().optional(),
+    isStaff: z.boolean().optional(),
   }),
 });
 
@@ -180,7 +180,7 @@ export const adminRolesPatchSchema = z.object({
   body: z
     .object({
       name: z.string().trim().min(1).max(64).optional(),
-      isStaff: z.coerce.boolean().optional(),
+      isStaff: z.boolean().optional(),
       permissionCodes: z.array(z.string()).optional(),
     })
     .refine(

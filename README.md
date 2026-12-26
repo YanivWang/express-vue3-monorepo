@@ -276,6 +276,10 @@ pnpm pc-admin:dev
 | Docker 测试 / 生产                                         | `pnpm docker:test` / `pnpm docker:prod`                                                    |
 | **索引去重 + 清帖 + 合成灌帖（HTTP，不含类目）**           | `pnpm db:seed-post`（须 **API 已启动** 且已 **`pnpm db:seed-categories`** 或已有等价类目） |
 
+迁移 `0004-expand-post-content` 将文章正文升级为 `MEDIUMTEXT`。若设置了 `DB_AUTO_MIGRATE=0`，请在启用新版本前运行 `pnpm db:migrate`。已有正文超过 65,535 字节时，迁移拒绝回滚以避免截断。
+
+历史删号可能造成文章互动计数偏差，可在目标库执行[只读核对 SQL](apps/backend/rest-api/scripts/check-post-interactions.sql)，查看与点赞、点踩、收藏明细不符的文章。
+
 `prepare` 会安装 Husky；未执行过 `pnpm install` 则无 Git 钩子。
 
 ---

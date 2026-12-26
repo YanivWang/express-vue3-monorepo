@@ -109,7 +109,7 @@ const postBodySchema = z.object({
     .min(1, "标题不能为空")
     .max(200, "标题最多 200 个字符"),
   content: z.string({ error: "正文不能为空" }).trim().min(1, "正文不能为空"),
-  published: z.coerce.boolean().optional(),
+  published: z.boolean().optional(),
 });
 
 const createPostBodySchema = postBodySchema
@@ -177,7 +177,7 @@ export const favoritePostSchema = z.object({
     id: idSchema,
   }),
   body: z.object({
-    favorited: z.coerce.boolean(),
+    favorited: z.boolean(),
   }),
 });
 

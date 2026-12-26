@@ -6,11 +6,12 @@
 
 ## pc-admin 前端路由与侧栏
 
-实现见 `apps/frontend/pc-admin/src/router/index.ts` 与 `views/layout/AdminLayout.vue`。路由守卫逻辑：
+实现见 `apps/frontend/pc-admin/src/router/index.ts`、`router/pages.ts` 与 `views/layout/AdminLayout.vue`。路由守卫逻辑：
 
 1. 未登录 → `/login`
 2. 已登录但 `permissions` 中**无**任一 `admin.*` 前缀 → `/403`（`hasStaffEntry`）
 3. 路由 `meta.permissions` 与侧栏 `can([...])` 使用 **`hasAnyPermission`（OR）**：满足所列权限**之一**即可
+4. 登录成功后优先返回有权限的目标页。访问根路径、目标不可用或从 403 页返回时，按菜单顺序选择首个可访问页面。没有可访问页面时，403 页提供退出登录入口。
 
 | 侧栏 / 页面           | 路由 path       | `meta.permissions`                                        |
 | --------------------- | --------------- | --------------------------------------------------------- |

@@ -2,6 +2,7 @@
 import { reactive, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import { adminLanding } from "@/router/pages";
 import { useAuthStore } from "@/stores/auth";
 
 const auth = useAuthStore();
@@ -19,8 +20,7 @@ async function submit() {
   loading.value = true;
   try {
     await auth.login({ username: form.username.trim(), password: form.password });
-    const redirect = (route.query.redirect as string) || "/posts";
-    await router.replace(redirect);
+    await router.replace(adminLanding(auth.permissions, route.query.redirect));
   } finally {
     loading.value = false;
   }

@@ -4,6 +4,7 @@ import cors from "cors";
 import express, { type RequestHandler } from "express";
 import helmet from "helmet";
 
+import { JSON_LIMIT_BYTES } from "./config/body-limits.js";
 import { uploadsRoot } from "./config/upload.config.js";
 import { TRUST_PROXY, getCorsOriginOption } from "./env.js";
 import { compressionMiddleware } from "./middlewares/compression.middleware.js";
@@ -83,7 +84,7 @@ app.use(
 app.use(healthRoutes);
 app.use(globalRateLimitMiddleware);
 app.use(compressionMiddleware);
-app.use(express.json());
+app.use(express.json({ limit: JSON_LIMIT_BYTES }));
 setupSwagger(app);
 
 app.use("/api", authRoutes);

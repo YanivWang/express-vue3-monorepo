@@ -66,3 +66,13 @@ describe("content-safety", () => {
     expect(out).toContain('data-type="math"');
   });
 });
+
+it("正文仅保留值为 1 的专用封面段标记，仍过滤非本站图片和多余属性", () => {
+  const html = sanitizeHtmlContentForStorage(
+    '<p data-post-cover="1" data-extra="2"><img src="https://example.org/a.jpg"></p><p data-post-cover="2">普通</p>',
+  );
+  expect(html).toContain('<p data-post-cover="1">');
+  expect(html).toContain("<p>普通</p>");
+  expect(html).not.toContain("data-extra");
+  expect(html).not.toContain("example.org");
+});

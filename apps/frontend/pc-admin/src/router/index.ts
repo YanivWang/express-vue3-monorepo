@@ -5,6 +5,8 @@ import { createRouter, createWebHistory } from "vue-router";
 import { useAuthStore } from "@/stores/auth";
 import { hasAnyPermission, hasStaffEntry } from "@/utils/permissions";
 
+import { adminLanding, adminPages } from "./pages";
+
 NProgress.configure({ showSpinner: false });
 
 const router = createRouter({
@@ -25,48 +27,8 @@ const router = createRouter({
     {
       path: "/",
       component: () => import("@/views/layout/AdminLayout.vue"),
-      redirect: "/posts",
-      children: [
-        {
-          path: "posts",
-          name: "posts",
-          meta: { title: "帖子管理", permissions: ["admin.posts.read"] },
-          component: () => import("@/views/posts/PostsView.vue"),
-        },
-        {
-          path: "categories",
-          name: "categories",
-          meta: {
-            title: "分类管理",
-            permissions: ["admin.categories.write", "admin.categories.delete"],
-          },
-          component: () => import("@/views/categories/CategoriesView.vue"),
-        },
-        {
-          path: "portal-users",
-          name: "portal-users",
-          meta: { title: "注册用户", permissions: ["admin.portal_users.read"] },
-          component: () => import("@/views/portal/PortalUsersView.vue"),
-        },
-        {
-          path: "comments",
-          name: "comments",
-          meta: { title: "评论管理", permissions: ["admin.comments.read"] },
-          component: () => import("@/views/comments/CommentsView.vue"),
-        },
-        {
-          path: "system/roles",
-          name: "roles",
-          meta: { title: "角色管理", permissions: ["admin.roles.manage"] },
-          component: () => import("@/views/system/RolesView.vue"),
-        },
-        {
-          path: "system/staff",
-          name: "staff",
-          meta: { title: "管理员账号", permissions: ["admin.staff.read"] },
-          component: () => import("@/views/system/StaffView.vue"),
-        },
-      ],
+      name: "admin",
+      children: adminPages,
     },
   ],
 });
@@ -74,26 +36,15 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   NProgress.start();
   const auth = useAuthStore();
-  const white = new Set(["/login", "/403"]);
-
-  if (white.has(to.path)) {
-    if (to.path === "/login" && auth.isLoggedIn) {
-      await auth.bootstrapSession();
-      if (hasStaffEntry(auth.permissions)) {
-        return "/posts";
-      }
-    }
-    return true;
+  if (to.name === "forbidden") return true;
+  if (auth.isLoggedIn) await auth.bootstrapSession();
+  if (to.name === "login") {
+    return auth.isLoggedIn ? adminLanding(auth.permissions, to.query.redirect) : true;
   }
-
   if (!auth.isLoggedIn) {
     return { path: "/login", query: { redirect: to.fullPath } };
   }
-
-  await auth.bootstrapSession();
-  if (!auth.isLoggedIn) {
-    return { path: "/login", query: { redirect: to.fullPath } };
-  }
+  if (to.name === "admin") return adminLanding(auth.permissions);
 
   if (!hasStaffEntry(auth.permissions)) {
     return { path: "/403" };

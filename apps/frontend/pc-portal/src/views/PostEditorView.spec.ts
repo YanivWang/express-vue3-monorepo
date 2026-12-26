@@ -7,7 +7,8 @@ import * as categoriesApi from "@/api/categories";
 import * as postsApi from "@/api/posts";
 import type { CategoryTreeNode } from "@/api/types";
 import * as uploadsApi from "@/api/uploads";
-import { mountApp, type TestUser } from "@/test/app-harness";
+import { useAuthStore } from "@/stores/auth";
+import { mountApp, signIn, type TestUser } from "@/test/app-harness";
 import { button, hasButton } from "@/test/dom";
 import { confirmSpy, messageSpies, rejectNextConfirm } from "@/test/element-plus-services";
 import { makePost } from "@/test/fixtures";
@@ -23,6 +24,8 @@ import type { Component } from "vue";
  * 只挡网络与富文本编辑器；草稿的 localStorage 读写、封面合并、正文空判断
  * 都跑真实实现——它们正是编辑器最容易在重构中被改坏的地方。
  */
+
+vi.mock("@/api/auth", () => ({ logout: vi.fn().mockResolvedValue(undefined) }));
 
 vi.mock("@/api/categories", () => ({ fetchCategories: vi.fn() }));
 
@@ -97,6 +100,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   localStorage.clear();
 });
 
@@ -221,6 +225,8 @@ describe("PostEditorView / 保存与发布", () => {
 
   it("发布以 published=true 提交，并清掉本地草稿", async () => {
     const { wrapper, router } = await mountEditEditor(1);
+    localStorage.setItem(draftStorageKey(AUTHOR.id, 1), "自己的草稿");
+    localStorage.setItem(draftStorageKey(8, 1), "另一人的草稿");
     await typeBody(wrapper, "<p>正式正文</p>");
     await flushPromises();
 
@@ -234,7 +240,9 @@ describe("PostEditorView / 保存与发布", () => {
       published: true,
     });
     expect(messageSpies.success).toHaveBeenCalledWith("已保存并发布");
-    expect(localStorage.getItem(draftStorageKey(1))).toBeNull();
+    expect(localStorage.getItem(draftStorageKey(AUTHOR.id, 1))).toBeNull();
+    expect(localStorage.getItem(draftStorageKey(8, 1))).toBe("另一人的草稿");
+    expect(confirmSpy).not.toHaveBeenCalled();
     expect(router.currentRoute.value.name).toBe("mine");
   });
 
@@ -288,6 +296,30 @@ describe("PostEditorView / 保存与发布", () => {
 });
 
 describe("PostEditorView / 封面图", () => {
+  it("移除专用封面后再保存，正文首图不丢失也不变成专用封面", async () => {
+    const body = '<p><img src="/uploads/inline.png" alt="正文图" /></p><p>正文</p>';
+    vi.mocked(postsApi.fetchPostForEditor).mockResolvedValue(
+      makePost({
+        id: 1,
+        categoryId: 3,
+        content: '<p data-post-cover="1"><img src="/uploads/cover.jpg" alt="封面" /></p>' + body,
+      }),
+    );
+    const { wrapper } = await mountEditEditor();
+    await button(wrapper, "移除").trigger("click");
+    await button(wrapper, "保存并发布").trigger("click");
+    await flushPromises();
+    expect(postsApi.updatePost).toHaveBeenCalledWith(1, expect.objectContaining({ content: body }));
+    vi.mocked(postsApi.fetchPostForEditor).mockResolvedValue(
+      makePost({ id: 1, categoryId: 3, content: body }),
+    );
+    const next = await mountEditEditor();
+    expect(next.wrapper.find(".cover-preview").exists()).toBe(false);
+    expect(next.wrapper.find(".yaniv-editor-stub__content").html()).toContain(
+      "/uploads/inline.png",
+    );
+  });
+
   it("上传合法图片后展示预览", async () => {
     const { wrapper } = await mountNewEditor();
 
@@ -347,9 +379,77 @@ describe("PostEditorView / 封面图", () => {
 });
 
 describe("PostEditorView / 本地草稿", () => {
+  it("自动保存计时期间切换账号，旧编辑器不能覆盖任何一个账号的草稿", async () => {
+    const { wrapper } = await mountNewEditor();
+    const ownKey = draftStorageKey(AUTHOR.id, null);
+    const otherKey = draftStorageKey(8, null);
+    localStorage.setItem(ownKey, "甲的原稿");
+    localStorage.setItem(otherKey, "乙的原稿");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await wrapper.find(".post-editor__title-input input").setValue("切换前的修改");
+    await useAuthStore().logout();
+    signIn({ id: 8, username: "another" });
+    await vi.advanceTimersByTimeAsync(2001);
+    expect(localStorage.getItem(ownKey)).toBe("甲的原稿");
+    expect(localStorage.getItem(otherKey)).toBe("乙的原稿");
+  });
+
+  it("自动保存的标题和正文只恢复给本人，另一用户保存成功也不清除它", async () => {
+    const first = await mountNewEditor();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await first.wrapper.find(".post-editor__title-input input").setValue("甲的标题");
+    await typeBody(first.wrapper, "<p>甲的正文</p>");
+    await vi.advanceTimersByTimeAsync(2001);
+    vi.useRealTimers();
+    await useAuthStore().logout();
+    first.wrapper.unmount();
+
+    const { wrapper } = await mountApp(PostEditorView as Component, {
+      path: "/mine/editor",
+      routeName: "editor-new",
+      user: { id: 8, username: "another" },
+    });
+    expect(
+      (wrapper.find(".post-editor__title-input input").element as HTMLInputElement).value,
+    ).toBe("");
+    expect(wrapper.find(".yaniv-editor-stub__content").html()).not.toContain("甲的正文");
+    await wrapper.find(".post-editor__title-input input").setValue("乙的标题");
+    await typeBody(wrapper, "<p>乙的正文</p>");
+    await wrapper.find(".post-editor__select .el-select__wrapper").trigger("click");
+    await flushPromises();
+    (document.querySelectorAll(".el-select-dropdown__item")[0] as HTMLElement).click();
+    await flushPromises();
+    await button(wrapper, "发布").trigger("click");
+    await flushPromises();
+    expect(postsApi.createPost).toHaveBeenCalledTimes(1);
+    await useAuthStore().logout();
+    wrapper.unmount();
+
+    const back = await mountNewEditor();
+    expect(
+      (back.wrapper.find(".post-editor__title-input input").element as HTMLInputElement).value,
+    ).toBe("甲的标题");
+    expect(back.wrapper.find(".yaniv-editor-stub__content").html()).toContain("甲的正文");
+  });
+
+  it("旧的无归属草稿不自动恢复，也不删除", async () => {
+    const legacyKey = "pc_portal_post_editor_draft:new";
+    const legacy = JSON.stringify({
+      title: "旧稿",
+      contentHtml: "<p>旧稿正文</p>",
+      savedAt: Date.now(),
+    });
+    localStorage.setItem(legacyKey, legacy);
+    const { wrapper } = await mountNewEditor();
+    expect(
+      (wrapper.find(".post-editor__title-input input").element as HTMLInputElement).value,
+    ).toBe("");
+    expect(localStorage.getItem(legacyKey)).toBe(legacy);
+  });
+
   it("新建页存在本地草稿时自动恢复并提示", async () => {
     localStorage.setItem(
-      draftStorageKey(null),
+      draftStorageKey(AUTHOR.id, null),
       JSON.stringify({
         title: "草稿标题",
         categoryId: 4,
@@ -379,7 +479,7 @@ describe("PostEditorView / 本地草稿", () => {
       }),
     );
     localStorage.setItem(
-      draftStorageKey(1),
+      draftStorageKey(AUTHOR.id, 1),
       JSON.stringify({
         title: "过期草稿",
         categoryId: 3,
@@ -417,7 +517,7 @@ describe("PostEditorView / 离开确认", () => {
     await wrapper.find(".post-editor__back").trigger("click");
     await flushPromises();
 
-    expect(confirmSpy).toHaveBeenCalled();
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(router.currentRoute.value.name).toBe("mine");
   });
 
@@ -430,6 +530,7 @@ describe("PostEditorView / 离开确认", () => {
     await wrapper.find(".post-editor__back").trigger("click");
     await flushPromises();
 
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(router.currentRoute.value.name).toBe("editor-new");
   });
 });

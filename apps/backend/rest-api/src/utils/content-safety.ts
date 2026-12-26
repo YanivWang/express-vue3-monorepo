@@ -199,7 +199,7 @@ const contentSanitizeOpts: sanitizeHtml.IOptions = {
     pre: ["class"],
     span: ["class", "style", "data-type", "data-latex", "data-block"],
     div: ["class", "style", "data-type", "data-latex", "data-block", "data-align"],
-    p: ["style", "data-text-align"],
+    p: ["style", "data-text-align", "data-post-cover"],
     h1: ["style", "id", "data-id"],
     h2: ["style", "id", "data-id"],
     h3: ["style", "id", "data-id"],
@@ -213,6 +213,11 @@ const contentSanitizeOpts: sanitizeHtml.IOptions = {
   },
   allowedStyles: contentAllowedStyles as unknown as sanitizeHtml.IOptions["allowedStyles"],
   transformTags: {
+    p(tagName, attribs) {
+      // values 白名单会把不匹配的值变成无值属性。只允许完整的封面标记。
+      if (attribs["data-post-cover"] !== "1") delete attribs["data-post-cover"];
+      return { tagName, attribs };
+    },
     a: sanitizeHtml.simpleTransform("a", { rel: "noopener noreferrer", target: "_blank" }),
     img: (_tagName, attribs) => transformUploadMediaTag("img", attribs),
     video: (_tagName, attribs) => transformUploadMediaTag("video", attribs),

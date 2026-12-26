@@ -48,9 +48,13 @@ const editId = computed(() => {
 const state = usePostEditorForm(() => canvasRef.value);
 const { form, coverUrl, editorInitialContent, loading, saving, publishReady } = state;
 
-const draft = usePostEditorDraft(state, editId, () => canvasRef.value);
+const draft = usePostEditorDraft(state, editId.value, () => canvasRef.value);
 const cover = usePostEditorCover(state, draft.scheduleAutosave);
-const { saveAsDraft, saveAndPublish, leaveEditor } = usePostEditorSave(state, editId);
+const { saveAsDraft, saveAndPublish, leaveEditor } = usePostEditorSave(
+  state,
+  editId,
+  draft.clearDraft,
+);
 
 const pageTitle = computed(() => (editId.value != null ? "编辑文章" : "写文章"));
 const publishButtonLabel = computed(() => (editId.value != null ? "保存并发布" : "发布"));
@@ -81,9 +85,9 @@ onMounted(async () => {
     if (editId.value != null) {
       const p = await fetchPostForEditor(editId.value);
       state.applyPost(p);
-      draft.restoreDraftIfNewerThan(editId.value, p.updatedAt);
+      draft.restoreDraft(p.updatedAt);
     } else {
-      draft.restoreDraftForNewPost();
+      draft.restoreDraft();
     }
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : "加载失败");

@@ -1,5 +1,6 @@
 import { Op, Sequelize, type Order } from "sequelize";
 
+import { JSON_LIMIT_BYTES, JSON_LIMIT_KIB } from "../config/body-limits.js";
 import { Category, Post, PostFavorite, PostVote, User } from "../db.js";
 import { createHttpError } from "../middlewares/error.middleware.js";
 import {
@@ -48,6 +49,13 @@ const postIncludeCategory = {
   attributes: categoryAttributes,
 };
 
+/** 单篇详情与个人收藏共用。首页等公开聚合始终只展示已发布文章。 */
+export function visiblePostWhere(viewerUserId: number | null) {
+  return viewerUserId == null
+    ? { published: true }
+    : { [Op.or]: [{ published: true }, { authorId: viewerUserId }] };
+}
+
 async function findPostOrThrow(
   id: string | number,
   {
@@ -55,21 +63,11 @@ async function findPostOrThrow(
     viewerUserId = null,
   }: { allowUnpublished?: boolean; viewerUserId?: number | null } = {},
 ) {
-  const post = await Post.findByPk(id, {
+  const post = await Post.findOne({
+    where: { id: Number(id), ...(allowUnpublished ? {} : visiblePostWhere(viewerUserId)) },
     include: [postIncludeAuthor, postIncludeCategory],
   });
-
-  if (!post) {
-    throw createHttpError(404, "文章不存在");
-  }
-
-  if (!allowUnpublished && !post.published) {
-    const isAuthor = viewerUserId != null && post.authorId === viewerUserId;
-    if (!isAuthor) {
-      throw createHttpError(404, "文章不存在");
-    }
-  }
-
+  if (!post) throw createHttpError(404, "文章不存在");
   return post;
 }
 
@@ -140,14 +138,10 @@ function listOrder(sort: "latest" | "hot") {
 }
 
 export async function incrementPostViewIfEligible(post: PostModel, viewerUserId: number | null) {
-  if (!post.published) return;
-  const authorId = post.authorId;
-  if (viewerUserId != null && viewerUserId === authorId) return;
-  const id = post.id;
-  await Post.increment("viewCount", { by: 1, where: { id } });
-  await post.reload({
-    include: [postIncludeAuthor, postIncludeCategory],
-  });
+  if (!post.published || post.authorId === viewerUserId) return post;
+  await Post.increment("viewCount", { by: 1, where: { id: post.id, published: true } });
+  // 作者可能在计数期间撤回了文章。重新取正文时也要使用同一可见性条件。
+  return findPostByIdPublic(post.id, viewerUserId);
 }
 
 export async function enrichPublicPostForResponse(
@@ -157,7 +151,7 @@ export async function enrichPublicPostForResponse(
 ): Promise<PostForViewer> {
   const bumpView = options?.bumpView ?? true;
   if (bumpView) {
-    await incrementPostViewIfEligible(post, viewerUserId);
+    post = await incrementPostViewIfEligible(post, viewerUserId);
   }
   const plain: PostForViewer = post.get({ plain: true });
   if (viewerUserId != null) {
@@ -364,6 +358,14 @@ export async function findPostByIdAdmin(id: string | number) {
   return findPostOrThrow(id, { allowUnpublished: true, viewerUserId: null });
 }
 
+function cleanPostBody(raw: string) {
+  const html = sanitizeHtmlContentForStorage(raw);
+  if (Buffer.byteLength(html, "utf8") > JSON_LIMIT_BYTES) {
+    throw createHttpError(413, `正文处理后不能超过 ${JSON_LIMIT_KIB} KiB，请缩短内容后重试`);
+  }
+  return html;
+}
+
 export async function createPost(authorId: number, payload: Record<string, unknown>) {
   const titleRaw = trimmedStringFromUnknown(payload.title);
   const contentRaw = trimmedStringFromUnknown(payload.content);
@@ -372,7 +374,7 @@ export async function createPost(authorId: number, payload: Record<string, unkno
   }
   assertNoSensitiveText(titleRaw, contentRaw);
   const title = sanitizeTitleForStorage(titleRaw);
-  const content = sanitizeHtmlContentForStorage(contentRaw);
+  const content = cleanPostBody(contentRaw);
   if (!title || !content) {
     throw createHttpError(400, "标题或正文不能为空");
   }
@@ -402,7 +404,7 @@ export async function createPost(authorId: number, payload: Record<string, unkno
   const post = await Post.create({
     title,
     content,
-    published: Boolean(payload.published),
+    published: payload.published === true,
     authorId,
     categoryId: Number(categoryId),
     ...(extSource && extKey ? { externalSource: extSource, externalKey: extKey } : {}),
@@ -443,12 +445,12 @@ export async function updatePostById(
   if (payload.content !== undefined) {
     const raw = trimmedStringFromUnknown(payload.content);
     assertNoSensitiveText(raw);
-    const c = sanitizeHtmlContentForStorage(raw);
+    const c = cleanPostBody(raw);
     if (!c) throw createHttpError(400, "正文不能为空");
     next.content = c;
   }
   if (payload.published !== undefined) {
-    next.published = Boolean(payload.published);
+    next.published = payload.published === true;
   }
 
   if (payload.categoryId !== undefined) {

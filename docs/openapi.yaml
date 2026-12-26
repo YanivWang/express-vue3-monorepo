@@ -485,7 +485,7 @@ components:
           maxLength: 200
         content:
           type: string
-          description: trim，非空
+          description: 去除首尾空白后须非空。整个 JSON 请求体和净化后的正文分别按 UTF-8 计量，各自上限为 100 KiB。
           minLength: 1
         categoryId:
           type: integer
@@ -493,7 +493,7 @@ components:
           description: 必须为二级叶子分类 id（见 `GET /api/categories`）
         published:
           type: boolean
-          description: 可选；缺省由服务端处理（当前实现为 `Boolean(payload.published)`，未传则为 false）
+          description: 可选，未传则为 false。只接受 JSON 布尔值。
         externalSource:
           type: string
           maxLength: 64
@@ -512,6 +512,7 @@ components:
           maxLength: 200
         content:
           type: string
+          description: 去除首尾空白后须非空。整个 JSON 请求体和净化后的正文分别按 UTF-8 计量，各自上限为 100 KiB。
           minLength: 1
         categoryId:
           type: integer
@@ -1884,6 +1885,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/MsgBody"
+        "413":
+          description: 请求体或净化后的正文超过 100 KiB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MsgBody"
         "500":
           description: 服务端异常
           content:
@@ -1895,6 +1902,7 @@ paths:
     get:
       tags: [文章]
       summary: 获取当前用户收藏的文章分页
+      description: 列表和总数只包含已发布的文章或本人撰写的草稿。其他作者撤回文章后保留收藏关系，重新发布时恢复可见。
       security:
         - bearerAuth: []
       parameters:
@@ -2088,6 +2096,12 @@ paths:
                 msg: 无权修改该文章
         "404":
           description: 文章不存在
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MsgBody"
+        "413":
+          description: 请求体或净化后的正文超过 100 KiB
           content:
             application/json:
               schema:

@@ -1,8 +1,12 @@
 import { ElMessage } from "element-plus";
-import { computed, onBeforeUnmount, ref, watch, type Ref } from "vue";
+import { computed, onBeforeUnmount, ref, watch } from "vue";
 
+import { useAuthStore } from "@/stores/auth";
 import {
+  clearPostEditorDraft,
+  draftStorageKey,
   formatDraftSavedAt,
+  type PostEditorDraft,
   readPostEditorDraft,
   writePostEditorDraft,
 } from "@/utils/postEditorDraft";
@@ -19,9 +23,16 @@ const AUTOSAVE_DEBOUNCE_MS = 2000;
  */
 export function usePostEditorDraft(
   state: PostEditorFormState,
-  editId: Ref<number | null>,
+  editId: number | null,
   editor: () => PostEditorBridge | null,
 ) {
+  // 打开时固定作者与文章。登录状态变化不能把旧定时器或迟到的保存结果指向另一个人的草稿。
+  const auth = useAuthStore();
+  const ownerId = auth.claims?.id;
+  const key =
+    ownerId != null && Number.isSafeInteger(ownerId) && ownerId > 0
+      ? draftStorageKey(ownerId, editId)
+      : null;
   const draftSavedAt = ref<number | null>(null);
   let autosaveTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -32,10 +43,10 @@ export function usePostEditorDraft(
 
   function persistDraft() {
     // 加载中或正在提交时落盘没有意义，还可能把中间态写进去
-    if (state.loading.value || state.saving.value) return;
+    if (!key || auth.claims?.id !== ownerId || state.loading.value || state.saving.value) return;
     const contentHtml = editor()?.getHTML() ?? state.editorInitialContent.value;
     const savedAt = Date.now();
-    writePostEditorDraft(editId.value, {
+    writePostEditorDraft(key, {
       title: state.form.title,
       categoryId: state.form.categoryId,
       published: state.form.published,
@@ -55,8 +66,7 @@ export function usePostEditorDraft(
     }, AUTOSAVE_DEBOUNCE_MS);
   }
 
-  function applyDraft(draft: ReturnType<typeof readPostEditorDraft>) {
-    if (draft == null) return;
+  function applyDraft(draft: PostEditorDraft) {
     state.form.title = draft.title;
     state.form.categoryId = draft.categoryId;
     state.form.published = draft.published;
@@ -65,22 +75,22 @@ export function usePostEditorDraft(
     draftSavedAt.value = draft.savedAt;
   }
 
-  /** 新建页：有草稿就恢复 */
-  function restoreDraftForNewPost() {
-    const local = readPostEditorDraft(null);
-    if (local != null) {
-      applyDraft(local);
-      ElMessage.info("已恢复本地草稿");
+  function restoreDraft(serverUpdatedAt?: string) {
+    if (!key || auth.claims?.id !== ownerId) return;
+    const local = readPostEditorDraft(key);
+    if (!local) return;
+    if (editId != null) {
+      const serverTime = Date.parse(serverUpdatedAt ?? "");
+      if (!Number.isFinite(serverTime) || local.savedAt <= serverTime) return;
     }
+    applyDraft(local);
+    ElMessage.info("已恢复本地草稿");
   }
 
-  /** 编辑页：仅当草稿晚于服务端 updatedAt 才恢复 */
-  function restoreDraftIfNewerThan(id: number, serverUpdatedAt: string) {
-    const local = readPostEditorDraft(id);
-    if (local != null && local.savedAt > new Date(serverUpdatedAt).getTime()) {
-      applyDraft(local);
-      ElMessage.info("已恢复本地草稿");
-    }
+  function clearDraft() {
+    if (autosaveTimer != null) clearTimeout(autosaveTimer);
+    if (key) clearPostEditorDraft(key);
+    draftSavedAt.value = null;
   }
 
   // 表单字段一变就标脏并排定一次自动保存（正文的变化走编辑器 update-html 事件）
@@ -107,7 +117,7 @@ export function usePostEditorDraft(
     autosaveHintText,
     persistDraft,
     scheduleAutosave,
-    restoreDraftForNewPost,
-    restoreDraftIfNewerThan,
+    restoreDraft,
+    clearDraft,
   };
 }

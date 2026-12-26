@@ -4,12 +4,15 @@ import { onBeforeRouteLeave, useRouter } from "vue-router";
 
 import { createPost, updatePost } from "@/api/posts";
 import { isPostEditorBodyEmpty, mergeCoverIntoContent } from "@/utils/postEditorCover";
-import { clearPostEditorDraft } from "@/utils/postEditorDraft";
 
 import type { PostEditorFormState } from "./usePostEditorForm";
 
 /** 保存、发布，以及带未保存改动时的离开拦截 */
-export function usePostEditorSave(state: PostEditorFormState, editId: Ref<number | null>) {
+export function usePostEditorSave(
+  state: PostEditorFormState,
+  editId: Ref<number | null>,
+  clearDraft: () => void,
+) {
   const router = useRouter();
 
   async function save(published?: boolean) {
@@ -42,7 +45,7 @@ export function usePostEditorSave(state: PostEditorFormState, editId: Ref<number
         ElMessage.success(willPublish ? "已保存并发布" : "草稿已保存");
       }
       state.form.published = willPublish;
-      clearPostEditorDraft(editId.value);
+      clearDraft();
       state.dirty.value = false;
       await router.push({ name: "mine" });
     } finally {
@@ -72,8 +75,7 @@ export function usePostEditorSave(state: PostEditorFormState, editId: Ref<number
     }
   }
 
-  async function leaveEditor() {
-    if (!(await confirmDiscardIfDirty())) return;
+  function leaveEditor() {
     void router.push({ name: "mine" });
   }
 

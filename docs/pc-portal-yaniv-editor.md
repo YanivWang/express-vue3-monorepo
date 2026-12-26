@@ -21,7 +21,7 @@
 | **UI 框架**  | 站点壳层 **Element Plus**；`yaniv-editor` 自带无头 UI 原语，**无需**安装 Ant Design Vue           |
 | **正文存储** | HTML 字符串；入库前 `rest-api` 白名单净化；详情页由 `YanivContentView` 内置同构 HAST 再次安全清洗 |
 | **封面**     | 保存前 `mergeCoverIntoContent` 写入 `<p data-post-cover="1">…</p>`                                |
-| **本地草稿** | `localStorage`，键 `pc_portal_post_editor_draft:{id\|new}`                                        |
+| **本地草稿** | `localStorage`，键 `pc_portal_post_editor_draft:user:{userId}:{id\|new}`                          |
 
 ```mermaid
 flowchart LR
@@ -177,7 +177,7 @@ app.mount("#app");
 
 ## 封面
 
-封面不单独占 API 字段，而是写入正文首部专用段落，供列表 `cardCoverUrl` 读取首张图。
+封面不单独占 API 字段，而是写入正文首部专用段落，供列表 `cardCoverUrl` 读取首张图。编辑器和详情页只将开头带有 `data-post-cover="1"` 且仅含一张图片的段落作为独立封面。没有标记的历史图片按普通正文保留。
 
 | 函数                    | 作用                                      |
 | ----------------------- | ----------------------------------------- |
@@ -192,9 +192,11 @@ app.mount("#app");
 
 ## 本地草稿
 
+只读写当前账号对应的草稿。旧键无法确定归属，保留原数据，不自动恢复或清除。
+
 | 项       | 说明                                                                     |
 | -------- | ------------------------------------------------------------------------ |
-| 存储键   | `pc_portal_post_editor_draft:{postId}` 或 `…:new`                        |
+| 存储键   | `pc_portal_post_editor_draft:user:{userId}:{postId}` 或 `…:{userId}:new` |
 | 字段     | `title`、`categoryId`、`published`、`coverUrl`、`contentHtml`、`savedAt` |
 | 读写 API | `readPostEditorDraft` / `writePostEditorDraft` / `clearPostEditorDraft`  |
 | 触发     | `@update-html` 与表单字段变更后防抖写入（约 2s）；成功保存后清除         |
