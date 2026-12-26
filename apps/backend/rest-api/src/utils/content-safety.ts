@@ -51,12 +51,21 @@ export function assertNoSensitiveText(...parts: (string | undefined)[]): void {
   }
 }
 
-/** 标题：剥离全部 HTML */
-export function sanitizeTitleForStorage(title: string): string {
-  return sanitizeHtml(title, {
+// 标题与评论由客户端作为纯文本展示。保留用户逐字输入的 &amp; 等字符串，
+// 只解开清洗器为输出 HTML 添加的那一层转义，避免重复保存改变文字。
+function stripMarkup(text: string): string {
+  return sanitizeHtml(text.replaceAll("&", "&amp;"), {
     allowedTags: [],
     allowedAttributes: {},
-  }).trim();
+  })
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&amp;", "&")
+    .trim();
+}
+
+export function sanitizeTitleForStorage(title: string): string {
+  return stripMarkup(title);
 }
 
 function sanitizeUploadMediaSrc(src: string | undefined): string | null {
@@ -223,7 +232,7 @@ const contentSanitizeOpts: sanitizeHtml.IOptions = {
     if (frame.tag !== "span") return false;
     const cls = frame.attribs.class ?? "";
     // 剥离代码高亮 span，保留内部文本
-    return /(?:^|\s)(?:hljs|token)(?:\s|$)/.test(cls);
+    return /(?:^|\s)(?:hljs(?:-[\w-]+)?|token)(?:\s|$)/.test(cls) ? "excludeTag" : false;
   },
 };
 
@@ -233,5 +242,5 @@ export function sanitizeHtmlContentForStorage(content: string): string {
 
 /** 纯文本评论：无格式化标签 */
 export function sanitizePlainTextComment(content: string): string {
-  return sanitizeHtml(content, { allowedTags: [], allowedAttributes: {} }).trim();
+  return stripMarkup(content);
 }

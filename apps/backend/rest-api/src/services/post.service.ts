@@ -1,7 +1,7 @@
 import { Op, Sequelize, type Order } from "sequelize";
 
 import { JSON_LIMIT_BYTES, JSON_LIMIT_KIB } from "../config/body-limits.js";
-import { Category, Post, PostFavorite, PostVote, User } from "../db.js";
+import { Category, Post, PostFavorite, PostVote, User, sequelize } from "../db.js";
 import { createHttpError } from "../middlewares/error.middleware.js";
 import {
   assertNoSensitiveText,
@@ -139,7 +139,11 @@ function listOrder(sort: "latest" | "hot") {
 
 export async function incrementPostViewIfEligible(post: PostModel, viewerUserId: number | null) {
   if (!post.published || post.authorId === viewerUserId) return post;
-  await Post.increment("viewCount", { by: 1, where: { id: post.id, published: true } });
+  await Post.increment("viewCount", {
+    silent: true,
+    by: 1,
+    where: { id: post.id, published: true },
+  });
   // 作者可能在计数期间撤回了文章。重新取正文时也要使用同一可见性条件。
   return findPostByIdPublic(post.id, viewerUserId);
 }
@@ -462,10 +466,29 @@ export async function updatePostById(
     throw createHttpError(400, "没有要更新的字段");
   }
 
-  await post.update(next);
-
-  return Post.findByPk(post.id, {
-    include: [postIncludeAuthor, postIncludeCategory],
+  // 同一次写入原子比较并递增版本。持锁读回本次提交，不能把另一写者的版本返回给编辑器。
+  return sequelize.transaction(async (transaction) => {
+    const [affected] = await Post.update(
+      { ...next, contentVersion: Sequelize.literal("contentVersion + 1") },
+      {
+        where: {
+          id: post.id,
+          ...(typeof payload.contentVersion === "number"
+            ? { contentVersion: payload.contentVersion }
+            : {}),
+        },
+        transaction,
+      },
+    );
+    if (!affected) {
+      if (!(await Post.findByPk(post.id, { transaction })))
+        throw createHttpError(404, "文章不存在");
+      throw createHttpError(409, "文章已在别处修改，请重新打开并选择要保留的版本");
+    }
+    return Post.findByPk(post.id, {
+      include: [postIncludeAuthor, postIncludeCategory],
+      transaction,
+    });
   });
 }
 

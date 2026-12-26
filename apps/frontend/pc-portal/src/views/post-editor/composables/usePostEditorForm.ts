@@ -28,6 +28,7 @@ export function usePostEditorForm(editor: () => PostEditorBridge | null) {
   const editorBodyFilled = ref(false);
   const loading = ref(false);
   const saving = ref(false);
+  const contentVersion = ref<number>();
   const dirty = ref(false);
   const initialSnapshot = ref("");
 
@@ -40,23 +41,23 @@ export function usePostEditorForm(editor: () => PostEditorBridge | null) {
   }
 
   /** 快照用于判断脏状态；正文取编辑器现值，未就绪时回落到初始内容 */
-  function takeSnapshot(): string {
+  function takeSnapshot(html = getEditorContentHtml(), published = form.published): string {
     return JSON.stringify({
       title: form.title,
       categoryId: form.categoryId,
-      published: form.published,
+      published,
       coverUrl: coverUrl.value,
-      contentHtml: getEditorContentHtml() || editorInitialContent.value,
+      contentHtml: html || editorInitialContent.value,
     });
   }
 
   function markDirty() {
-    if (loading.value) return;
+    if (loading.value || !initialSnapshot.value) return;
     dirty.value = takeSnapshot() !== initialSnapshot.value;
   }
 
-  function resetDirtyBaseline() {
-    initialSnapshot.value = takeSnapshot();
+  function resetDirtyBaseline(snapshot = takeSnapshot()) {
+    initialSnapshot.value = snapshot;
     dirty.value = false;
   }
 
@@ -69,6 +70,7 @@ export function usePostEditorForm(editor: () => PostEditorBridge | null) {
   /** 把服务端文章灌进表单：正文里的专用封面块要先剥出来 */
   function applyPost(p: PostItem) {
     const { coverUrl: cover, bodyHtml } = parseEditorContent(p.content ?? "");
+    contentVersion.value = p.contentVersion;
     form.title = p.title;
     form.categoryId = p.categoryId;
     form.published = p.published;
@@ -98,6 +100,8 @@ export function usePostEditorForm(editor: () => PostEditorBridge | null) {
     editorBodyFilled,
     loading,
     saving,
+    contentVersion,
+    takeSnapshot,
     dirty,
     checklistItems,
     publishReady,

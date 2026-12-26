@@ -45,7 +45,7 @@ export async function setPostVote(userId: number, postId: number, choice: PostVo
     if (likeDelta !== 0 || dislikeDelta !== 0) {
       await Post.increment(
         { likeCount: likeDelta, dislikeCount: dislikeDelta },
-        { where: { id: postId }, transaction: t },
+        { where: { id: postId }, transaction: t, silent: true },
       );
     }
   });

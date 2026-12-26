@@ -165,8 +165,69 @@ export async function runBrowserChecks(origin, adminPassword) {
     await page.goto(origin + editor);
     await body.waitFor();
     assert.equal(await title.inputValue(), "");
-    assert.deepEqual(errors, []);
     console.log("真实封面上传、发布、回读、移除、再次发布与详情渲染通过");
+
+    // 仅延迟发送，实际请求和响应仍来自生产网关。
+    const path = "/posts/" + post.id;
+    const updateUrl = origin + "/api" + path;
+    await page.goto(origin + editor + "/" + post.id);
+    await body.waitFor();
+    await title.fill("首个版本");
+    const hold = Promise.withResolvers();
+    await page.route(
+      updateUrl,
+      async (route) => {
+        await hold.promise;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    const sent = page.waitForRequest(updateUrl);
+    const response = page.waitForResponse(updateUrl);
+    try {
+      await page.locator(".post-editor__header-actions .post-editor__btn--primary").click();
+      const pending = await sent;
+      assert.equal(pending.method(), "PUT");
+      assert.equal(pending.postDataJSON().title, "首个版本");
+      await title.fill("R&D 与 AI");
+      await body.click();
+      await page.keyboard.press("End");
+      await page.keyboard.insertText("追加正文");
+    } finally {
+      hold.resolve();
+    }
+    const saved = await response;
+    assert.equal(saved.status(), 200);
+    const savedPost = (await saved.json()).post;
+    assert.doesNotMatch(savedPost.content, /追加正文/);
+    await page.getByText("提交成功，后续修改已保存在本地，请继续编辑").waitFor();
+    const viewed = (await request("GET", path)).post;
+    assert.equal(viewed.contentVersion, savedPost.contentVersion);
+    await page.reload();
+    await body.waitFor();
+    assert.equal(await title.inputValue(), "R&D 与 AI");
+    assert.match(await body.innerText(), /追加正文/);
+
+    // 另一位有权限的编辑者已修改正文，必须由作者明确选择恢复本地副本。
+    await request(
+      "PUT",
+      path,
+      { content: "<p>其他编辑者的修改</p>", contentVersion: viewed.contentVersion },
+      token,
+    );
+    await page.reload();
+    await box.getByText("恢复本地草稿", { exact: true }).click();
+    await body.waitFor();
+    assert.match(await body.innerText(), /追加正文/);
+    const updated = await publish("PUT", "/api" + path);
+    assert.equal(updated.title, "R&D 与 AI");
+    assert.match(updated.content, /追加正文/);
+    await request("POST", path + "/comments", { content: "1 < 2 && 3 > 2" }, token);
+    await page.goto(origin + path);
+    await page.getByRole("heading", { name: "R&D 与 AI", exact: true }).first().waitFor();
+    await page.locator(".c-body").filter({ hasText: "1 < 2 && 3 > 2" }).first().waitFor();
+    assert.deepEqual(errors, []);
+    console.log("慢请求追加输入、浏览后恢复、跨版本选择、标题与评论纯文本回读通过");
   } finally {
     await browser.close();
   }

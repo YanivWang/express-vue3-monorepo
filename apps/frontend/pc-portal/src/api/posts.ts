@@ -43,7 +43,7 @@ export function createPost(body: CreatePostBody) {
   return http.post<{ post: PostItem }>("/api/posts", body);
 }
 
-export type UpdatePostBody = Partial<CreatePostBody>;
+export type UpdatePostBody = Partial<CreatePostBody> & { contentVersion?: number };
 
 export function updatePost(id: number, body: UpdatePostBody) {
   return http.put<{ post: PostItem }>(`/api/posts/${id}`, body);

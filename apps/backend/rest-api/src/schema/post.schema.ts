@@ -142,6 +142,7 @@ export const updatePostSchema = z.object({
     id: idSchema,
   }),
   body: postBodySchema.partial().extend({
+    contentVersion: z.number().int().positive().optional(),
     categoryId: z.coerce
       .number({ error: "分类 ID 须为正整数" })
       .int("分类 ID 须为正整数")

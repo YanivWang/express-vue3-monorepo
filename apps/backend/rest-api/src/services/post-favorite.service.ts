@@ -31,11 +31,21 @@ export async function setPostFavorite(userId: number, postId: number, favorited:
     if (favorited) {
       if (!row) {
         await PostFavorite.create({ postId, userId }, { transaction: t });
-        await Post.increment("favoriteCount", { by: 1, where: { id: postId }, transaction: t });
+        await Post.increment("favoriteCount", {
+          silent: true,
+          by: 1,
+          where: { id: postId },
+          transaction: t,
+        });
       }
     } else if (row) {
       await row.destroy({ transaction: t });
-      await Post.increment("favoriteCount", { by: -1, where: { id: postId }, transaction: t });
+      await Post.increment("favoriteCount", {
+        silent: true,
+        by: -1,
+        where: { id: postId },
+        transaction: t,
+      });
     }
   });
 }

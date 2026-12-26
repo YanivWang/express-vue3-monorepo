@@ -7,6 +7,8 @@ export interface PostEditorDraft {
   coverUrl: string | null;
   contentHtml: string;
   savedAt: number;
+  /** 编辑时取得的服务端版本。历史草稿和新文章没有此字段。 */
+  baseVersion?: number;
 }
 
 /** 旧键没有作者信息，不能把未认领的内容归给下一位登录者。 */

@@ -15,6 +15,7 @@ export function makeAdminPost(overrides: Partial<AdminPostRow> = {}): AdminPostR
   return {
     id: 1,
     title: "管理端第一篇",
+    contentVersion: 1,
     content: "<p>正文</p>",
     published: true,
     authorId: 7,

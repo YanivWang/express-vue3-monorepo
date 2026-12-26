@@ -1,5 +1,5 @@
 import { createPinia, setActivePinia } from "pinia";
-import { describe, it, expect, vi } from "vitest";
+import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 
 import * as userApi from "@/api/user";
 import { useAuthStore } from "@/stores/auth";
@@ -22,6 +22,21 @@ async function signIn(permissions: string[]) {
 }
 
 describe("后台路由按可访问页面选择入口", () => {
+  // NProgress.done() 会串行排队执行淡出和 DOM 清理。让真实回调在本用例的
+  // document 仍然可用时完成，防止异步清理泄漏到其他用例或环境销毁之后。
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  });
+  afterEach(async () => {
+    try {
+      await vi.runAllTimersAsync();
+      expect(document.getElementById("nprogress")).toBeNull();
+      expect(document.documentElement.classList.contains("nprogress-busy")).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("仅有评论权限时默认进入评论页，越权直达仍为 403，返回登录可恢复", async () => {
     await signIn(["admin.comments.read"]);
     await router.replace("/");

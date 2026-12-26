@@ -19,12 +19,22 @@ import { QueryTypes } from "sequelize";
 
 import { logger } from "../utils/logger.js";
 
-import type { QueryInterface, Sequelize } from "sequelize";
+import type { QueryInterface, Sequelize, Transaction } from "sequelize";
 
 /** 迁移文件需要导出的形状 */
 export interface Migration {
-  up(queryInterface: QueryInterface, sequelize: Sequelize): Promise<void>;
-  down(queryInterface: QueryInterface, sequelize: Sequelize): Promise<void>;
+  /** 仅纯 DML 可选，数据变更与迁移记录同一事务提交。 */
+  transactional?: boolean;
+  up(
+    queryInterface: QueryInterface,
+    sequelize: Sequelize,
+    transaction?: Transaction,
+  ): Promise<void>;
+  down(
+    queryInterface: QueryInterface,
+    sequelize: Sequelize,
+    transaction?: Transaction,
+  ): Promise<void>;
 }
 
 /** 已执行迁移的记录表（与 sequelize-cli 同名，便于未来迁移工具互换） */
@@ -79,15 +89,25 @@ async function getAppliedNames(sequelize: Sequelize): Promise<Set<string>> {
   return new Set(rows.map((r) => r.name));
 }
 
-async function markApplied(sequelize: Sequelize, name: string): Promise<void> {
+async function markApplied(
+  sequelize: Sequelize,
+  name: string,
+  transaction?: Transaction,
+): Promise<void> {
   await sequelize.query(`INSERT INTO \`${META_TABLE}\` (\`name\`) VALUES (?)`, {
     replacements: [name],
+    transaction,
   });
 }
 
-async function markReverted(sequelize: Sequelize, name: string): Promise<void> {
+async function markReverted(
+  sequelize: Sequelize,
+  name: string,
+  transaction?: Transaction,
+): Promise<void> {
   await sequelize.query(`DELETE FROM \`${META_TABLE}\` WHERE \`name\` = ?`, {
     replacements: [name],
+    transaction,
   });
 }
 
@@ -210,18 +230,23 @@ export async function runMigrations(sequelize: Sequelize): Promise<string[]> {
       const startedAt = Date.now();
       const migration = await loadMigration(file);
       try {
-        await migration.up(queryInterface, sequelize);
+        const apply = async (transaction?: Transaction) => {
+          await migration.up(queryInterface, sequelize, transaction);
+          await markApplied(sequelize, name, transaction);
+        };
+        if (migration.transactional) await sequelize.transaction(apply);
+        else await apply();
       } catch (error) {
         logger.error("migration_failed", {
           migration: name,
           executedBefore: executed,
-          message:
-            "MySQL 的 DDL 会隐式提交，本次迁移可能已部分生效，无法自动回滚；请人工核对该迁移涉及的表后再重试。",
+          message: migration.transactional
+            ? "数据迁移失败，检查事务与迁移记录后重试。"
+            : "MySQL 的 DDL 会隐式提交，本次迁移可能已部分生效，无法自动回滚；请人工核对该迁移涉及的表后再重试。",
           error: error instanceof Error ? error.message : String(error),
         });
         throw error;
       }
-      await markApplied(sequelize, name);
       executed.push(name);
       logger.info("migration_applied", { migration: name, durationMs: Date.now() - startedAt });
     }
@@ -246,8 +271,12 @@ export async function rollbackLastMigration(sequelize: Sequelize): Promise<strin
     }
 
     const migration = await loadMigration(lastApplied.file);
-    await migration.down(queryInterface, sequelize);
-    await markReverted(sequelize, lastApplied.name);
+    const revert = async (transaction?: Transaction) => {
+      await migration.down(queryInterface, sequelize, transaction);
+      await markReverted(sequelize, lastApplied.name, transaction);
+    };
+    if (migration.transactional) await sequelize.transaction(revert);
+    else await revert();
     logger.info("migration_reverted", { migration: lastApplied.name });
     return lastApplied.name;
   });

@@ -24,10 +24,15 @@ export function usePostEditDialog(refreshList: () => Promise<void>) {
 
   async function save(payload: PostEditPayload) {
     const target = editingPost.value;
-    if (target == null) return;
+    if (target == null || saving.value) return;
     saving.value = true;
     try {
-      await updatePost(target.id, payload);
+      try {
+        await updatePost(target.id, { ...payload, contentVersion: target.contentVersion });
+      } catch {
+        // HTTP 层已提示错误。版本冲突时保留表单，供编辑者核对、复制修改。
+        return;
+      }
       visible.value = false;
       await refreshList();
       ElMessage.success("已保存");

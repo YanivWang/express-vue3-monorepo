@@ -4,11 +4,12 @@ import type { CategoryModel } from "./category.model.js";
 import type { DefinedColumns } from "./model-helpers.js";
 import type { UserModel } from "./user.model.js";
 
-/** Posts 表的完整列，与 migrations/0001-initial-schema + 0003 + 0004 保持一致 */
+/** Posts 表的完整列，与 migrations/0001-initial-schema + 0003 + 0004 + 0005 保持一致 */
 export interface PostAttributes {
   id: number;
   title: string;
   content: string;
+  contentVersion: number;
   published: boolean;
   /** 所属叶子分类（二级）id */
   categoryId: number;
@@ -28,6 +29,7 @@ export interface PostAttributes {
 export type PostCreationAttributes = Optional<
   PostAttributes,
   | "id"
+  | "contentVersion"
   | "externalSource"
   | "externalKey"
   | "likeCount"
@@ -63,6 +65,11 @@ export function definePostModel(
         type: DataTypes.TEXT("medium"),
         allowNull: false,
         comment: "内容",
+      },
+      contentVersion: {
+        type: DataTypes.INTEGER.UNSIGNED,
+        allowNull: false,
+        defaultValue: 1,
       },
       published: {
         type: DataTypes.BOOLEAN,

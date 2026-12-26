@@ -423,3 +423,220 @@ describe("删除注册用户与互动计数", () => {
     expect((await api.models.Post.findByPk(id))?.favoriteCount).toBe(1);
   });
 });
+
+describe("文章版本与内容往返", () => {
+  it("浏览、投票、收藏、评论增删不改编辑时间，同一版本只允许一个写者提交", async () => {
+    const id = await createPost(authorToken, "版本隔离");
+    const url = `/api/posts/${id}`;
+    // 显式设置早于测试的时间，避免依赖 MySQL DATETIME 的秒级精度。
+    await api.models.sequelize.query(
+      "UPDATE Posts SET updatedAt = '2025-01-01 00:00:00' WHERE id = ?",
+      { replacements: [id] },
+    );
+    const read = async () =>
+      (
+        await api.request<{ post: { updatedAt: string; contentVersion: number; content: string } }>(
+          "GET",
+          url,
+          { token: authorToken },
+        )
+      ).body.post;
+    const initial = await read();
+    const token = strangerToken;
+    expect((await api.request("GET", url, { token })).status).toBe(200);
+    expect(
+      (await api.request("PUT", url + "/vote", { token, body: { vote: "like" } })).status,
+    ).toBe(200);
+    for (const favorited of [true, false]) {
+      expect(
+        (await api.request("PUT", url + "/favorite", { token, body: { favorited } })).status,
+      ).toBe(200);
+    }
+    const comment = await api.request<{ comment: { id: number } }>("POST", url + "/comments", {
+      token,
+      body: { content: "评论" },
+    });
+    expect(comment.status).toBe(200);
+    expect(
+      (await api.request("DELETE", url + "/comments/" + comment.body.comment.id, { token })).status,
+    ).toBe(200);
+    const next = await read();
+    expect(next.updatedAt).toBe(initial.updatedAt);
+    expect(next.contentVersion).toBe(1);
+    const writes = await Promise.all(
+      ["甲", "乙"].map((content) =>
+        api.request("PUT", url, {
+          token: authorToken,
+          body: { content, contentVersion: next.contentVersion },
+        }),
+      ),
+    );
+    expect(writes.map((r) => r.status).sort()).toEqual([200, 409]);
+    const saved = await read();
+    expect(saved.contentVersion).toBe(2);
+    expect(saved.content).toBe(writes[0].status === 200 ? "甲" : "乙");
+    expect(
+      (await api.request("PUT", url, { token: authorToken, body: { title: "兼容旧客户端" } }))
+        .status,
+    ).toBe(200);
+    expect((await read()).contentVersion).toBe(3);
+  });
+
+  it("历史标题和评论仅解码一层，不碰正文，迁移重跑不改变字面实体并修复旧计数", async () => {
+    const { sequelize, Post, Comment } = api.models;
+    const { runMigrations, rollbackLastMigration } = await import("../db/migrator.js");
+    const id = await createPost(authorToken, "旧文章");
+    const reply = await api.request<{ comment: { id: number } }>(
+      "POST",
+      "/api/posts/" + id + "/comments",
+      { token: strangerToken, body: { content: "旧评论" } },
+    );
+    const cid = reply.body.comment.id;
+    const migration = "0006-normalize-plain-text-and-counts";
+    expect(await rollbackLastMigration(sequelize)).toBe(migration);
+    try {
+      await sequelize.query(
+        "UPDATE Posts SET title='R&amp;D &amp;lt;', content='<p>a &lt; b</p>', commentCount=99 WHERE id=?",
+        { replacements: [id] },
+      );
+      await sequelize.query(
+        "UPDATE Comments SET content='1 &lt; 2 &amp;&amp; 3 &gt; 2' WHERE id=?",
+        { replacements: [cid] },
+      );
+      expect(await runMigrations(sequelize)).toEqual([migration]);
+      expect(await runMigrations(sequelize)).toEqual([]);
+      const row = await Post.findByPk(id);
+      expect(row?.title).toBe("R&D &lt;");
+      expect(row?.content).toBe("<p>a &lt; b</p>");
+      expect(row?.commentCount).toBe(1);
+      expect((await Comment.findByPk(cid))?.content).toBe("1 < 2 && 3 > 2");
+      await Post.update({ title: "&".repeat(200) }, { where: { id } });
+      await expect(rollbackLastMigration(sequelize)).rejects.toThrow("拒绝截断");
+      expect((await Post.findByPk(id))?.title).toBe("&".repeat(200));
+    } finally {
+      await runMigrations(sequelize);
+    }
+  });
+
+  it("标题和评论按纯文本回读，保留符号、字面实体，标签不入库，标题可反复编辑与搜索", async () => {
+    const title = "R&D 与 AI > 2 &amp; 示例";
+    const id = await createPost(authorToken, "<b>" + title + "</b>");
+    const url = "/api/posts/" + id;
+    for (let i = 0; i < 2; i++) {
+      const read = await api.request<{ post: { title: string } }>("GET", url, {
+        token: authorToken,
+      });
+      expect(read.body.post.title).toBe(title);
+      expect(
+        (
+          await api.request("PUT", url, {
+            token: authorToken,
+            body: { title: read.body.post.title },
+          })
+        ).status,
+      ).toBe(200);
+    }
+    const list = await api.request<{ posts: { id: number }[] }>(
+      "GET",
+      "/api/posts?q=" + encodeURIComponent("R&D 与 AI"),
+    );
+    expect(list.body.posts.map((p) => p.id)).toContain(id);
+    const text = "1 < 2 && 3 > 2";
+    const result = await api.request<{ comment: { content: string } }>("POST", url + "/comments", {
+      token: strangerToken,
+      body: { content: text + "<script>bad()</script>" },
+    });
+    expect(result.body.comment.content).toBe(text);
+    const comments = await api.request<{ comments: { content: string }[] }>(
+      "GET",
+      url + "/comments",
+    );
+    expect(comments.body.comments[0].content).toBe(text);
+    const longTitle = "&".repeat(200);
+    expect(
+      (await api.request("PUT", url, { token: authorToken, body: { title: longTitle } })).status,
+    ).toBe(200);
+  });
+
+  it("高亮代码反复保存时只去包装，保留嵌套文本、空格和换行", async () => {
+    const content =
+      '<pre><code><span class="token keyword">const</span> price = <span class="hljs"><span class="token number">100</span></span>;\n  a &lt; b</code></pre>';
+    const created = await api.request<{ post: { id: number } }>("POST", "/api/posts", {
+      token: authorToken,
+      body: { title: "高亮", categoryId: leafCategoryId, content },
+    });
+    const url = "/api/posts/" + created.body.post.id;
+    for (let i = 0; i < 2; i++) {
+      const read = await api.request<{ post: { content: string } }>("GET", url, {
+        token: authorToken,
+      });
+      expect(read.body.post.content).toBe("<pre><code>const price = 100;\n  a &lt; b</code></pre>");
+      expect(
+        (
+          await api.request("PUT", url, {
+            token: authorToken,
+            body: { content: read.body.post.content },
+          })
+        ).status,
+      ).toBe(200);
+    }
+  });
+});
+
+describe("评论明细与计数同一事务提交", () => {
+  const add = (url: string, parentId?: number) =>
+    api.request<{ comment: { id: number } }>("POST", url + "/comments", {
+      token: strangerToken,
+      body: { content: "评论", parentId },
+    });
+  const remove = (url: string, id: number) =>
+    api.request("DELETE", url + "/comments/" + id, { token: strangerToken });
+  async function counts(url: string, expected: number) {
+    const detail = await api.request<{ post: { commentCount: number } }>("GET", url, {
+      token: authorToken,
+    });
+    const list = await api.request<{ pagination: { commentTotal: number } }>(
+      "GET",
+      url + "/comments",
+    );
+    expect(list.body.pagination.commentTotal).toBe(expected);
+    expect(detail.body.post.commentCount).toBe(expected);
+  }
+  it("并发创建和级联删除回复后，帖子计数等于全部评论行数", async () => {
+    const url = "/api/posts/" + (await createPost(authorToken, "并发互动"));
+    const roots = await Promise.all(Array.from({ length: 4 }, () => add(url)));
+    expect(roots.map((r) => r.status)).toEqual([200, 200, 200, 200]);
+    await counts(url, 4);
+    const rootId = roots[0].body.comment.id;
+    const reply = await add(url, rootId);
+    expect((await add(url, reply.body.comment.id)).status).toBe(200);
+    await counts(url, 6);
+    const results = await Promise.all([
+      remove(url, rootId),
+      add(url),
+      remove(url, roots[1].body.comment.id),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([200, 200, 200]);
+    await counts(url, 3);
+  });
+  it("计数写入失败时回滚创建或级联删除，不残留半成功的评论", async () => {
+    const url = "/api/posts/" + (await createPost(authorToken, "评论回滚"));
+    const root = await add(url);
+    const id = root.body.comment.id;
+    await add(url, id);
+    const { Post } = api.models;
+    Post.addHook("beforeBulkUpdate", "failCommentUpdate", () => {
+      throw new Error("simulated counter failure");
+    });
+    try {
+      expect((await add(url)).status).toBe(500);
+      await counts(url, 2);
+      expect((await remove(url, id)).status).toBe(500);
+      await counts(url, 2);
+    } finally {
+      Post.removeHook("beforeBulkUpdate", "failCommentUpdate");
+    }
+    expect((await remove(url, id)).status).toBe(200);
+    await counts(url, 0);
+  });
+});

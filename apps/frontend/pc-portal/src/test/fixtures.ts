@@ -18,6 +18,7 @@ export function makePost(overrides: Partial<PostItem> = {}): PostItem {
     categoryId: 3,
     createdAt: "2026-01-02T03:04:05.000Z",
     updatedAt: "2026-01-02T03:04:05.000Z",
+    contentVersion: 1,
     commentCount: 2,
     favoriteCount: 5,
     likeCount: 9,

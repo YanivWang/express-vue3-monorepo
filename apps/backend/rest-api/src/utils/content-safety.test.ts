@@ -91,3 +91,19 @@ it("正文仅保留值为 1 的专用封面段标记，仍过滤非本站图片�
   expect(html).not.toContain("data-extra");
   expect(html).not.toContain("example.org");
 });
+
+it("代码高亮只剥离标签，普通 span 与已转义的文字保留，危险标签仍丢弃", () => {
+  const input =
+    '<pre><code><span class="token keyword">const</span> x = <span class="hljs-number">10</span>;\n  <span class="hljs">x &gt; 1<script>bad()</script></span></code></pre><span class="plain">正文</span>';
+  const clean = '<pre><code>const x = 10;\n  x &gt; 1</code></pre><span class="plain">正文</span>';
+  expect(sanitizeHtmlContentForStorage(input)).toBe(clean);
+  expect(sanitizeHtmlContentForStorage(clean)).toBe(clean);
+});
+it.each([sanitizeTitleForStorage, sanitizePlainTextComment])(
+  "纯文本符号只处理一次，不把实体字面量当作 HTML",
+  (fn) => {
+    const text = '1 < 2 && 2 > 1 "R&D" &amp; &lt; &#60;';
+    expect(fn("<b>" + text + "</b>")).toBe(text);
+    expect(fn(fn(text))).toBe(text);
+  },
+);

@@ -214,6 +214,7 @@ describe("PostEditorView / 保存与发布", () => {
     await flushPromises();
 
     expect(postsApi.updatePost).toHaveBeenCalledWith(1, {
+      contentVersion: 1,
       title: "既有标题",
       content: "<p>草稿正文</p>",
       categoryId: 3,
@@ -234,6 +235,7 @@ describe("PostEditorView / 保存与发布", () => {
     await flushPromises();
 
     expect(postsApi.updatePost).toHaveBeenCalledWith(1, {
+      contentVersion: 1,
       title: "既有标题",
       content: "<p>正式正文</p>",
       categoryId: 3,
@@ -469,7 +471,7 @@ describe("PostEditorView / 本地草稿", () => {
     expect(wrapper.find(".yaniv-editor-stub__content").html()).toContain("草稿正文");
   });
 
-  it("编辑页仅当草稿比服务端版本更新时才覆盖", async () => {
+  it("旧草稿缺少版本，选择服务端后不覆盖新版文章", async () => {
     vi.mocked(postsApi.fetchPostForEditor).mockResolvedValue(
       makePost({
         id: 1,
@@ -532,5 +534,155 @@ describe("PostEditorView / 离开确认", () => {
 
     expect(confirmSpy).toHaveBeenCalledTimes(1);
     expect(router.currentRoute.value.name).toBe("editor-new");
+  });
+});
+
+describe("PostEditorView / 版本冲突与在途修改", () => {
+  const editKey = draftStorageKey(AUTHOR.id, 1);
+  const local = {
+    title: "未发布修改",
+    categoryId: 3,
+    published: true,
+    coverUrl: null,
+    contentHtml: "<p>只在本地存在</p>",
+    savedAt: Date.parse("2025-01-01T00:00:00Z"),
+    baseVersion: 1,
+  };
+
+  it("以内容版本恢复草稿，不受互动时间或客户端时钟影响，初始化不重写本地数据", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.mocked(postsApi.fetchPostForEditor).mockResolvedValue(makePost({ contentVersion: 1 }));
+    localStorage.setItem(editKey, JSON.stringify(local));
+    const { wrapper } = await mountEditEditor();
+    expect(wrapper.find(".yaniv-editor-stub__content").text()).toContain("只在本地存在");
+    expect(confirmSpy).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(localStorage.getItem(editKey)).toBe(JSON.stringify(local));
+  });
+
+  it("远端正文变化后可选服务端，等待超过自动保存时间仍保留本地副本，也可重新选择本地", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.mocked(postsApi.fetchPostForEditor).mockResolvedValue(
+      makePost({ contentVersion: 2, content: "<p>远端新版</p>" }),
+    );
+    localStorage.setItem(editKey, JSON.stringify(local));
+    const first = await mountEditEditor();
+    expect(first.wrapper.find(".yaniv-editor-stub__content").text()).toContain("远端新版");
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(localStorage.getItem(editKey)).toBe(JSON.stringify(local));
+    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    first.wrapper.unmount();
+    confirmSpy.mockRejectedValueOnce("cancel");
+    const { wrapper } = await mountEditEditor();
+    expect(wrapper.find(".yaniv-editor-stub__content").text()).toContain("只在本地存在");
+    await button(wrapper, "保存并发布").trigger("click");
+    await flushPromises();
+    expect(postsApi.updatePost).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ contentVersion: 2, content: local.contentHtml }),
+    );
+  });
+
+  it("撤销回初始正文后，重新打开不能恢复中途已撤销的修改", async () => {
+    const { wrapper } = await mountEditEditor();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await typeBody(wrapper, "<p>中间状态</p>");
+    await vi.advanceTimersByTimeAsync(2100);
+    expect(localStorage.getItem(editKey)).toContain("中间状态");
+    await typeBody(wrapper, "<p>既有正文</p>");
+    await vi.advanceTimersByTimeAsync(2100);
+    wrapper.unmount();
+    const again = await mountEditEditor();
+    expect(again.wrapper.find(".yaniv-editor-stub__content").text()).toBe("既有正文");
+  });
+
+  it("慢请求期间继续编辑，成功仅确认已提交的版本，新增文字在重新进入时仍可恢复", async () => {
+    vi.mocked(postsApi.fetchPostForEditor).mockResolvedValue(makePost({ contentVersion: 1 }));
+    let complete!: () => void;
+    vi.mocked(postsApi.updatePost).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          complete = () =>
+            resolve({ post: makePost({ contentVersion: 2, content: "<p>提交正文</p>" }) });
+        }),
+    );
+    const { wrapper, router } = await mountEditEditor();
+    await typeBody(wrapper, "<p>提交正文</p>");
+    await button(wrapper, "保存并发布").trigger("click");
+    await typeBody(wrapper, "<p>提交正文与后续输入</p>");
+    await wrapper.find(".post-editor__title-input input").setValue("新标题");
+    expect(vi.mocked(postsApi.updatePost).mock.calls[0][1].content).toBe("<p>提交正文</p>");
+    complete();
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("editor-edit");
+    expect(localStorage.getItem(editKey)).toContain("后续输入");
+    wrapper.unmount();
+    vi.mocked(postsApi.fetchPostForEditor).mockResolvedValue(
+      makePost({ contentVersion: 2, content: "<p>提交正文</p>" }),
+    );
+    const next = await mountEditEditor();
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(next.wrapper.find(".yaniv-editor-stub__content").text()).toContain("后续输入");
+    await button(next.wrapper, "保存并发布").trigger("click");
+    await flushPromises();
+    expect(postsApi.updatePost).toHaveBeenLastCalledWith(
+      1,
+      expect.objectContaining({
+        title: "新标题",
+        contentVersion: 2,
+        content: "<p>提交正文与后续输入</p>",
+      }),
+    );
+    expect(localStorage.getItem(editKey)).toBeNull();
+  });
+
+  it("发布新文章期间的追加内容归入返回的文章 ID，不会重复新建", async () => {
+    let complete!: () => void;
+    vi.mocked(postsApi.createPost).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          complete = () => resolve({ post: makePost({ id: 42, contentVersion: 1 }) });
+        }),
+    );
+    const newKey = draftStorageKey(AUTHOR.id, null);
+    localStorage.setItem(newKey, JSON.stringify(local));
+    const { wrapper, router } = await mountNewEditor();
+    await button(wrapper, "发布").trigger("click");
+    await typeBody(wrapper, "<p>追加修改</p>");
+    complete();
+    await flushPromises();
+    expect(router.currentRoute.value.path).toBe("/mine/editor/42");
+    expect(localStorage.getItem(newKey)).toBeNull();
+    expect(localStorage.getItem(draftStorageKey(AUTHOR.id, 42))).toContain("追加修改");
+    vi.mocked(postsApi.fetchPostForEditor).mockResolvedValue(
+      makePost({ id: 42, contentVersion: 1 }),
+    );
+    const again = await mountEditEditor(42);
+    await button(again.wrapper, "保存并发布").trigger("click");
+    await flushPromises();
+    expect(postsApi.createPost).toHaveBeenCalledTimes(1);
+    expect(postsApi.updatePost).toHaveBeenCalledWith(
+      42,
+      expect.objectContaining({ content: "<p>追加修改</p>" }),
+    );
+  });
+
+  it("失败保留当前编辑和未落盘草稿，重试提交最新输入", async () => {
+    const { wrapper, router } = await mountEditEditor();
+    vi.mocked(postsApi.updatePost).mockRejectedValueOnce(new Error("网络失败"));
+    await typeBody(wrapper, "<p>失败后保留</p>");
+    await button(wrapper, "保存并发布").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.name).toBe("editor-edit");
+    expect(localStorage.getItem(editKey)).toContain("失败后保留");
+    await typeBody(wrapper, "<p>重新提交</p>");
+    await button(wrapper, "保存并发布").trigger("click");
+    await flushPromises();
+    expect(postsApi.updatePost).toHaveBeenLastCalledWith(
+      1,
+      expect.objectContaining({ content: "<p>重新提交</p>" }),
+    );
+    expect(router.currentRoute.value.name).toBe("mine");
+    expect(localStorage.getItem(editKey)).toBeNull();
   });
 });

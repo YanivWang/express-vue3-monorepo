@@ -364,8 +364,13 @@ components:
           type: integer
         title:
           type: string
+          description: 纯文本，按文本显示
         content:
           type: string
+        contentVersion:
+          type: integer
+          minimum: 1
+          description: 文章写入版本，阅读、投票、收藏、评论不改变此值
         published:
           type: boolean
         authorId:
@@ -504,8 +509,12 @@ components:
           description: 可选；与 `externalSource` 须同时提供。
     UpdatePostBody:
       type: object
-      description: 部分更新；至少提供一个字段（否则服务端 400「没有要更新的字段」）
+      description: 至少更新一个文章字段，仅提供版本号时返回 400
       properties:
+        contentVersion:
+          type: integer
+          minimum: 1
+          description: 建议回传读取时的版本。若版本已变更则返回 409，省略时兼容旧客户端。
         title:
           type: string
           minLength: 1
@@ -2067,6 +2076,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/UpdatePostSuccess"
+        "409":
+          description: 文章版本已变更，保留本地输入，重新读取后选择编辑版本
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MsgBody"
         "400":
           description: id 非法、请求体校验失败、「没有要更新的字段」或 **敏感言论拦截**
           content:

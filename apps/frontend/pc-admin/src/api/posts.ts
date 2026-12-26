@@ -13,6 +13,7 @@ export function fetchAdminPost(id: number) {
 export function updatePost(
   id: number,
   body: Partial<{
+    contentVersion: number;
     title: string;
     content: string;
     categoryId: number;
