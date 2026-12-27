@@ -429,8 +429,8 @@ importers:
         specifier: ^3.31.0
         version: 3.31.0(@floating-ui/dom@1.8.1)(@tiptap/core@3.31.0(@tiptap/pm@3.31.0))(@tiptap/pm@3.31.0)(vue@3.5.48(typescript@5.5.4))
       '@yanivjs/yaniv-editor':
-        specifier: ^0.5.5
-        version: 0.5.5(@tiptap/core@3.31.0(@tiptap/pm@3.31.0))(@tiptap/pm@3.31.0)(@tiptap/starter-kit@3.31.0)(@tiptap/vue-3@3.31.0(@floating-ui/dom@1.8.1)(@tiptap/core@3.31.0(@tiptap/pm@3.31.0))(@tiptap/pm@3.31.0)(vue@3.5.48(typescript@5.5.4)))(docx@9.7.1)(file-saver@2.0.5)(katex@0.18.5)(mammoth@1.13.1)(vue@3.5.48(typescript@5.5.4))
+        specifier: ^0.6.2
+        version: 0.6.2(@tiptap/core@3.31.0(@tiptap/pm@3.31.0))(@tiptap/pm@3.31.0)(@tiptap/starter-kit@3.31.0)(@tiptap/vue-3@3.31.0(@floating-ui/dom@1.8.1)(@tiptap/core@3.31.0(@tiptap/pm@3.31.0))(@tiptap/pm@3.31.0)(vue@3.5.48(typescript@5.5.4)))(docx@9.7.1)(file-saver@2.0.5)(katex@0.18.5)(mammoth@1.13.1)(vue@3.5.48(typescript@5.5.4))
       docx:
         specifier: ^9.7.1
         version: 9.7.1
@@ -2116,8 +2116,8 @@ packages:
     resolution: {integrity: sha512-/5NV/vDALVFDXgLmfsy9TRCBlKwO2LNBFzpzvb9iIj+jR+eSc6DLYYvVOdivT/jm7MtU6TebYuRmzEOI7w40UA==}
     engines: {node: '>=10.0.0'}
 
-  '@yanivjs/yaniv-editor@0.5.5':
-    resolution: {integrity: sha512-osQCAcxIrxMDK+DvxEFbLHnUFg9+qM3wLrZFlcNlh96XXyjMfhanqLx/0rreVIthtPD7QIMsh2Wq7fbiIV7a8g==}
+  '@yanivjs/yaniv-editor@0.6.2':
+    resolution: {integrity: sha512-Y2viOMtxFRC6oVuK3HNVPAQjLGlo2EvVgclJHvmaHv97pAtZMblhnkD3S4+Lut2JQ+VwJ56tX+DgxqmVp0SGUg==}
     engines: {node: '>=22.12.0', pnpm: '>=11.0.0'}
     peerDependencies:
       '@tiptap/core': ^3.30.5
@@ -6317,7 +6317,7 @@ snapshots:
 
   '@xmldom/xmldom@0.8.15': {}
 
-  '@yanivjs/yaniv-editor@0.5.5(@tiptap/core@3.31.0(@tiptap/pm@3.31.0))(@tiptap/pm@3.31.0)(@tiptap/starter-kit@3.31.0)(@tiptap/vue-3@3.31.0(@floating-ui/dom@1.8.1)(@tiptap/core@3.31.0(@tiptap/pm@3.31.0))(@tiptap/pm@3.31.0)(vue@3.5.48(typescript@5.5.4)))(docx@9.7.1)(file-saver@2.0.5)(katex@0.18.5)(mammoth@1.13.1)(vue@3.5.48(typescript@5.5.4))':
+  '@yanivjs/yaniv-editor@0.6.2(@tiptap/core@3.31.0(@tiptap/pm@3.31.0))(@tiptap/pm@3.31.0)(@tiptap/starter-kit@3.31.0)(@tiptap/vue-3@3.31.0(@floating-ui/dom@1.8.1)(@tiptap/core@3.31.0(@tiptap/pm@3.31.0))(@tiptap/pm@3.31.0)(vue@3.5.48(typescript@5.5.4)))(docx@9.7.1)(file-saver@2.0.5)(katex@0.18.5)(mammoth@1.13.1)(vue@3.5.48(typescript@5.5.4))':
     dependencies:
       '@tiptap/core': 3.31.0(@tiptap/pm@3.31.0)
       '@tiptap/extension-character-count': 3.31.0(@tiptap/extensions@3.31.0(@tiptap/core@3.31.0(@tiptap/pm@3.31.0))(@tiptap/pm@3.31.0))

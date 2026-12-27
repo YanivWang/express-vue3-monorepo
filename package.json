@@ -113,7 +113,7 @@
   },
   "privateRegistry": {
     "allow": [
-      "@yanivjs/yaniv-editor@0.5.5"
+      "@yanivjs/yaniv-editor@0.6.2"
     ]
   }
 }
