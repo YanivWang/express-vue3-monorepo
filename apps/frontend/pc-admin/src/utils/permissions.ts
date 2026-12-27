@@ -7,12 +7,6 @@ export function hasAnyPermission(
   return codes.some((c) => grants.includes(c));
 }
 
-/** 同时具备 */
-export function hasAllPermissions(grants: readonly string[] | undefined, codes: readonly string[]) {
-  if (!grants?.length || !codes.length) return false;
-  return codes.every((c) => grants.includes(c));
-}
-
 /** 是否具备任意后台管理能力（路由入口） */
 export function hasStaffEntry(grants: readonly string[] | undefined) {
   return Boolean(grants?.some((x) => x.startsWith("admin.")));

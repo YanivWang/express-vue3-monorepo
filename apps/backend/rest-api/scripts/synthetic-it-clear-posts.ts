@@ -4,7 +4,7 @@
  * 磁盘仅删除 **`uploads/posts/`**（与 `postUploadDiskSegment` 一致）下全部内容后重建空目录；**不删除** `uploads/profiles/` 等其它子目录。
  * 将 **`User.avatar` 中路径以 `/uploads/posts/` 开头的**置空（误用帖子图作头像时可避免指向已删文件）；**`/uploads/profiles/` 头像保留**。
  * 另清空合成流程的评论 manifest。
- * 由 `pnpm db:seed-post`（dedupe 之后、synthetic-it-run 之前）串联；若要**仅清帖**，在本包目录执行 **`pnpm exec tsx scripts/synthetic-it-clear-posts.ts`**，或在仓库根 **`pnpm --filter @express-vue3-monorepo/rest-api exec tsx scripts/synthetic-it-clear-posts.ts`**。**不负责**类目种子（请先 `pnpm db:seed-categories` 或由管理端维护类目）。
+ * 由 `pnpm db:seed-post`（`synthetic-it-run` 之前）串联；若要**仅清帖**，在本包目录执行 **`pnpm exec tsx scripts/synthetic-it-clear-posts.ts`**，或在仓库根 **`pnpm --filter @express-vue3-monorepo/rest-api exec tsx scripts/synthetic-it-clear-posts.ts`**。**不负责**类目种子（请先 `pnpm db:seed-categories` 或由管理端维护类目）。
  */
 import * as fs from "node:fs/promises";
 import * as path from "node:path";

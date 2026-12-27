@@ -14,9 +14,6 @@ export const DEFAULT_PAGINATION = Object.freeze({
 /** 默认请求超时时间（毫秒） */
 export const DEFAULT_REQUEST_TIMEOUT = 10_000;
 
-/** Token 默认有效期（天） */
-export const DEFAULT_TOKEN_EXPIRES_DAYS = 1;
-
 /** 业务成功码 */
 export const DEFAULT_SUCCESS_CODE = 200;
 

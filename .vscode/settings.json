@@ -63,9 +63,7 @@
     "**/node_modules": true,
     "**/dist": true,
     "**/.git": true,
-    "**/coverage": true,
-    "**/.vitepress/dist": true,
-    "**/.vitepress/cache": true
+    "**/coverage": true
   },
   "files.exclude": {
     "**/.git": true

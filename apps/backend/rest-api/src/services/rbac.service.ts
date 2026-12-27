@@ -135,11 +135,6 @@ export async function clearRbacSnapshotCacheForRole(roleId: number): Promise<voi
   }
 }
 
-export function snapshotHasPermission(snapshot: RbacSnapshot, code: string): boolean {
-  if (snapshot.isSuperAdmin) return true;
-  return snapshot.permissionCodes.has(code);
-}
-
 export function snapshotHasPermissions(
   snapshot: RbacSnapshot,
   codes: readonly string[],

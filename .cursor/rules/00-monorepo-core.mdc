@@ -18,7 +18,7 @@ alwaysApply: true
 
 ## 环境与包管理
 
-- **Node**：`>=20.19.5`；**pnpm**：`>=10.17.0`（根目录 `package.json` 的 `engines`，并与 `packageManager` 字段一致）。
+- **Node**：`>=22.12.0`；**pnpm**：`>=10.17.0`（根目录 `package.json` 的 `engines`，并与 `packageManager` 字段、`.nvmrc` 一致）。
 - **仅允许 pnpm 安装依赖**：根脚本为 `"preinstall": "npx only-allow pnpm"`（见根 `package.json`），请勿使用 npm / yarn 安装。
 - **依赖版本**：公共版本集中在 `pnpm-workspace.yaml` 的 `catalog:`；子包通过 `catalog:` 引用。新增跨包依赖时优先评估是否进 catalog。
 
@@ -27,12 +27,12 @@ alwaysApply: true
 - **并行启动各包 `dev`（若存在）**：`pnpm dev`（内部为 `pnpm -r --parallel run --if-present dev`）。
 - **单应用开发**：`pnpm rest-api:dev`、`pnpm pc-portal:dev`、`pnpm pc-admin:dev`（等价于对对应包执行 `pnpm --filter <包名> dev`）。
 - **类型检查**：`pnpm typecheck`（各 workspace 包并行执行各自的 `typecheck` 脚本）；纯 TS 库的 solution 构图：`pnpm typecheck:solution`（根 `tsconfig.json` 的 `references` + `tsc -b`）。
-- **质量门禁**：`pnpm verify` → 依次为 `typecheck` → `lint`（全仓 ESLint）→ `lint:style`（Stylelint）→ `format:check`（Prettier）→ `test:all`。
-- **测试**：根目录 `pnpm test` 与 `pnpm test:all` 都只转发到 `@express-vue3-monorepo/rest-api` 的 `test` 脚本，即 **`test:unit`（Vitest）+ `test:env`（`tsx scripts/test-env.ts` 环境冒烟）**；`js-bridge` 包内另有 Vitest，不在根 `pnpm test` 范围内。
+- **质量门禁**：`pnpm verify` → 依次为 `check:registry` → `build:packages` → `typecheck` → `lint`（全仓 ESLint，`--max-warnings 0`）→ `lint:style`（Stylelint）→ `format:check`（Prettier）→ `test:all` → `build:frontend`。
+- **测试**：根目录 `pnpm test` 为 `pnpm -r --parallel run --if-present test`，并行覆盖全仓单测（`rest-api`、`pc-portal`、`pc-admin`、`shared`、`js-bridge`，无外部依赖）；`pnpm test:all` 在 `pnpm test` 之后追加 `node --test scripts/ci-editor/install.test.mjs`；需要真实 MySQL + Redis 的后端集成测试为 `pnpm test:integration`。
 
 ## TypeScript 构图说明（避免误判）
 
-- 根目录 `tsconfig.json` 的 **`references` 仅包含** `packages/request-core`、`packages/js-bridge`、`packages/web-monitor` 的 `tsconfig.build.json`（见文件内注释）。**`rest-api`、`shared`、前端 app 不参与**根 `tsc -b`；`shared` 为纯 TS，包内 `tsc --noEmit`。
+- 根目录 `tsconfig.json` 的 **`references` 仅包含** `packages/request-core`、`packages/js-bridge`、`packages/web-monitor` 的 `tsconfig.build.json`（见文件内注释）。**`rest-api`、`shared`、前端 app 不参与**根 `tsc -b`；`packages/shared` 与 `packages/request-core` 均另含 `tsconfig.build.json` 产出 `dist/` 供 Node 侧 `node` 导出条件消费（`pnpm build:packages`），包内 `typecheck` 仍走 `tsc --noEmit`。
 
 ## 修改范围与产物
 

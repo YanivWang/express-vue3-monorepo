@@ -12,8 +12,6 @@
     "christian-kohler.path-intellisense",
     // CSS 变量自动补全
     "vunguyentuan.vscode-css-variables",
-    // i18n 辅助
-    "lokalise.i18n-ally",
     // Git 历史
     "eamodio.gitlens",
     // 图标（与 VSCode icon 配合）

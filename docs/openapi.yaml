@@ -52,13 +52,13 @@ tags:
   - name: 探针
     description: 存活 / 就绪检查（在 app 中先于全局限流挂载，不经限流计数）
   - name: 认证
-    description: 注册、登录与登出（登出需 Bearer JWT）
+    description: 注册、登录、令牌刷新与登出（登出 Bearer 可选，撤销依赖 HttpOnly 刷新 Cookie）
   - name: 文章
     description: 文章列表、详情、我的文章与增删改（部分接口需 Bearer JWT）
   - name: 分类
     description: 两级分类树（公开 GET）
   - name: 上传
-    description: 富文本插图多文件上传（需 Bearer JWT）
+    description: 富文本插图、用户头像与大文件分片上传（均需 Bearer JWT）
   - name: 评论
     description: 文章下的评论列表、发表与删除（列表可选 Bearer，发评/删评需 Bearer JWT）
   - name: 当前用户

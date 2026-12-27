@@ -8,7 +8,7 @@ alwaysApply: false
 
 ## 技术栈（以本包 `package.json` 为准）
 
-- **Express**（本包锁定为 **`4.22.1`**）、**TypeScript**（`"type": "module"`）、**Zod**（**`^4.x`**，见 dependencies）、**Sequelize**、**MySQL（mysql2）**。
+- **Express**（本包锁定为 **`4.22.3`**）、**TypeScript**（`"type": "module"`）、**Zod**（**`^4.x`**，见 dependencies）、**Sequelize**（表结构由 `src/migrations/*` 版本化管理，不再调用 `sequelize.sync()`）、**MySQL（mysql2）**、**Redis**（`redis` + `rate-limit-redis`，用于登出黑名单、刷新令牌、RBAC 缓存与共享限流）。
 - 开发入口：`nodemon --exec tsx src/server.ts`（见本包 `scripts.dev`）。
 
 ## 分层与目录
@@ -40,5 +40,5 @@ alwaysApply: false
 
 ## 测试
 
-- 本包 **`pnpm test`**：`test:unit`（**Vitest**，默认 `vitest run`）+ **`test:env`**（`tsx scripts/test-env.ts`）。
+- 本包 **`pnpm test`**：`test:unit`（**Vitest**，默认 `vitest run`）+ **`test:env`**（`tsx scripts/test-env.ts`）；需要真实 MySQL + Redis 的集成测试为 **`pnpm test:integration`**（`vitest.integration.config.ts`）。
 - 在仓库根目录可用：`pnpm --filter @express-vue3-monorepo/rest-api test`。

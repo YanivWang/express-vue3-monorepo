@@ -1,6 +1,6 @@
 # pc-portal 富文本编辑器接入（Yaniv Editor）
 
-本文说明本仓库 **pc-portal** 如何接入 [`@yanivjs/yaniv-editor`](https://www.npmjs.com/package/@yanivjs/yaniv-editor) **v0.5.2+**（Vue 3 + Tiptap 3），用于帖子新建/编辑与详情展示。
+本文说明本仓库 **pc-portal** 如何接入 [`@yanivjs/yaniv-editor`](https://www.npmjs.com/package/@yanivjs/yaniv-editor) **v0.5.5+**（Vue 3 + Tiptap 3），用于帖子新建/编辑与详情展示。
 
 - **存储**：正文以 **HTML 字符串** 入库；封面以专用段落嵌入正文（`data-post-cover`）；图片/视频嵌入正文 HTML。
 - **编辑页**：`PostEditorView` 挂载 `YanivEditor`（`mode="edit"`、`preset="full"`），仅订阅 `@update-html`（避免每次击键触发多余的 `getJSON()` 序列化），保存时通过 `getHTML()` / `getText()` 读写与校验。
@@ -13,7 +13,7 @@
 | 项           | 说明                                                                                              |
 | ------------ | ------------------------------------------------------------------------------------------------- |
 | **接入应用** | `apps/frontend/pc-portal`                                                                         |
-| **编辑器包** | `@yanivjs/yaniv-editor`（`package.json` 声明 `^0.5.2`）                                           |
+| **编辑器包** | `@yanivjs/yaniv-editor`（`package.json` 声明 `^0.5.5`）                                           |
 | **发布页**   | `PostEditorView.vue` / `PostEditorCanvas.vue`（`YanivEditor`，`mode="edit"`）                     |
 | **详情页**   | `PostDetailView.vue` / `PostArticleBody.vue`（`YanivContentView`，零内核只读展示）                |
 | **路由**     | `/mine/editor`（新建）、`/mine/editor/:id`（编辑）；详情 `/posts/:id`                             |
@@ -56,7 +56,7 @@ flowchart LR
 
 与当前代码对齐（已落地项勾选）：
 
-- [x] `apps/frontend/pc-portal/package.json` 已声明 `@yanivjs/yaniv-editor@^0.5.2`，`pnpm install` 无报错
+- [x] `apps/frontend/pc-portal/package.json` 已声明 `@yanivjs/yaniv-editor@^0.5.5`，`pnpm install` 无报错
 - [x] 仅显式声明官方核心 peer（`vue`、`@tiptap/core`、`@tiptap/vue-3`、`@tiptap/starter-kit`、`@tiptap/pm`）与按需可选 peer（`katex`、`docx`、`mammoth`、`file-saver`）；**不**冗余声明扩展包或 Ant Design Vue
 - [x] 发布页引入 `@yanivjs/yaniv-editor/style.css` 与 `katex/dist/katex.min.css`；详情页引入 `@yanivjs/yaniv-editor/content.css` 与 `katex/dist/katex.min.css`
 - [x] 编辑器路由 meta 含 `blankLayout: true`、`requiresAuth: true`
@@ -69,7 +69,7 @@ flowchart LR
 
 ## 依赖与构建
 
-`@yanivjs/yaniv-editor` 通过 **`apps/frontend/pc-portal/package.json`** 安装，当前范围为 `^0.5.2`。
+`@yanivjs/yaniv-editor` 通过 **`apps/frontend/pc-portal/package.json`** 安装，当前范围为 `^0.5.5`。
 
 **宿主显式声明的 peer（与上游 `peerDependencies` 精确对齐）**：
 
@@ -98,19 +98,22 @@ pnpm pc-portal:dev
 
 ## 应用启动配置（main.ts）
 
-站点壳层使用 Element Plus。启动顺序：Pinia → Router → `bootstrapSession()` → Element Plus → mount。
+站点壳层使用 Element Plus。启动顺序：Pinia → `bootstrapSession()` → Router → Element Plus → mount。**会话恢复必须先于 `app.use(router)`**（避免首次导航时访问令牌尚未从 HttpOnly 刷新 Cookie 恢复而被误判为未登录），且使用异步 IIFE 避免顶层 `await` 抬高浏览器构建目标：
 
 ```ts
 import ElementPlus from "element-plus";
 import zhCn from "element-plus/es/locale/lang/zh-cn";
 // ...
 
-const app = createApp(App);
+const app = createApp(App as Component);
 app.use(createPinia());
-app.use(router);
-await useAuthStore().bootstrapSession();
-app.use(ElementPlus, { locale: zhCn });
-app.mount("#app");
+
+void (async () => {
+  await useAuthStore().bootstrapSession();
+  app.use(router);
+  app.use(ElementPlus, { locale: zhCn });
+  app.mount("#app");
+})();
 ```
 
 完整实现见 [`main.ts`](../apps/frontend/pc-portal/src/main.ts)。
@@ -194,12 +197,12 @@ app.mount("#app");
 
 只读写当前账号对应的草稿。旧键无法确定归属，保留原数据，不自动恢复或清除。
 
-| 项       | 说明                                                                     |
-| -------- | ------------------------------------------------------------------------ |
-| 存储键   | `pc_portal_post_editor_draft:user:{userId}:{postId}` 或 `…:{userId}:new` |
-| 字段     | `title`、`categoryId`、`published`、`coverUrl`、`contentHtml`、`savedAt` |
-| 读写 API | `readPostEditorDraft` / `writePostEditorDraft` / `clearPostEditorDraft`  |
-| 触发     | `@update-html` 与表单字段变更后防抖写入（约 2s）；成功保存后清除         |
+| 项       | 说明                                                                                                  |
+| -------- | ----------------------------------------------------------------------------------------------------- |
+| 存储键   | `pc_portal_post_editor_draft:user:{userId}:{postId}` 或 `…:{userId}:new`                              |
+| 字段     | `title`、`categoryId`、`published`、`coverUrl`、`contentHtml`、`savedAt`、`baseVersion`（编辑态可选） |
+| 读写 API | `readPostEditorDraft` / `writePostEditorDraft` / `clearPostEditorDraft`                               |
+| 触发     | `@update-html` 与表单字段变更后防抖写入（约 2s）；成功保存后清除                                      |
 
 实现：[`postEditorDraft.ts`](../apps/frontend/pc-portal/src/utils/postEditorDraft.ts)
 

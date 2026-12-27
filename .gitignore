@@ -14,6 +14,7 @@ scripts/ci-editor/editor.tgz
 
 # 构建产物
 dist/
+dist-types/
 build/
 out/
 
@@ -39,7 +40,8 @@ yarn-error.log*
 .turbo/
 *.tsbuildinfo
 
-# IDE / 编辑器
+# IDE / 编辑器与本地 AI 工具配置
+.claude/
 .idea/
 *.sublime-project
 *.sublime-workspace

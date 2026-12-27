@@ -24,7 +24,7 @@ alwaysApply: false
 
 ## 包级测试
 
-- **js-bridge**：包内 **`pnpm test`** 使用 **Vitest**（配置见 `vitest.config.ts`）；根目录 **`pnpm verify`** 不默认执行该脚本，修改桥接逻辑时建议在包目录自行跑测。
+- **js-bridge**：包内 **`pnpm test`** 使用 **Vitest**（配置见 `vitest.config.ts`）；根目录 **`pnpm test`** 与 **`pnpm verify`** 已默认并行包含该脚本（`pnpm -r --parallel run --if-present test`），也可在包目录单独执行用于调试。
 
 ## 依赖与导出
 

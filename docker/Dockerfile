@@ -89,7 +89,9 @@ COPY --from=builder --chown=node:node /app/apps/backend/rest-api/config/sensitiv
 # swagger.ts 按 monorepo 根定位 docs/openapi.yaml
 COPY --chown=node:node docs docs
 
-# uploads/、logs/ 与 .data/ 都落在 monorepo 根（src/utils/projectRoot.ts），需对非 root 可写。
+# uploads/ 与 .data/ 落在 monorepo 根（src/utils/projectRoot.ts）；
+# 若显式开启 LOG_TO_FILE=1，winston 日志落盘到 apps/backend/rest-api/logs/（src/utils/logger.ts），
+# 该目录归属 node:node（随上文 prod-deps 拷贝），此处的根 logs/ 保留作兼容目录。
 #
 # `.data/` 不能漏：大文件上传把「上传会话、秒传哈希索引、完成标记」写在这里
 # （services/large-upload.service.ts）。/app 本身是 root 所有（WORKDIR 建的），

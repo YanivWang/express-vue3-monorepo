@@ -10,11 +10,7 @@ catalog:
   vue-router: ^4.3.3
   # 1.18.0 修复 GHSA-gcfj-64vw-6mp9（Node adapter 在拦截器克隆后会沿用继承来的 proxy）
   axios: ^1.22.0
-  vue-i18n: ^9.14.4
-  "@vueuse/core": ^10.11.0
   dayjs: ^1.11.23
-  lodash-es: ^4.17.21
-  echarts: ^6.0.0
   web-vitals: ^5.2.0
   # ---------- 构建工具 ----------
   vite: ^5.3.3
@@ -23,12 +19,10 @@ catalog:
   "@vitejs/plugin-vue": ^5.0.5
   vite-tsconfig-paths: ^5.0.0
   sass: ^1.77.6
-  # ---------- PC / H5 UI（shared peer / dev） ----------
+  # ---------- PC UI（shared peer / dev） ----------
   element-plus: ^2.7.6
   "@element-plus/icons-vue": ^2.3.1
   spark-md5: ^3.0.2
-  vant: ^4.9.0
-  vconsole: ^3.15.0
   # ---------- 工程化（既有 + 测试） ----------
   eslint: ^9.39.4
   "@eslint/js": ^9.39.5
@@ -51,7 +45,6 @@ catalog:
   postcss-html: ^1.8.1
   "@commitlint/cli": ^20.5.0
   "@commitlint/config-conventional": ^20.5.0
-  "@commitlint/types": ^20.5.0
   husky: ^9.1.7
   lint-staged: ^16.4.0
   vitest: ^2.1.9
@@ -67,4 +60,3 @@ catalog:
   "@types/swagger-ui-express": ^4.1.8
   "@types/bcrypt": ^5.0.2
   "@types/js-yaml": ^4.0.9
-  "@types/lodash-es": ^4.17.12

@@ -12,7 +12,11 @@ import { workspaceSrcAliases } from "../../../scripts/vitest-workspace-src-alias
 export default defineConfig({
   plugins: [vue()],
   resolve: {
-    alias: [{ find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) }],
+    alias: [
+      // workspace 包一律解析到源码，与应用构建一致（见该函数说明）
+      ...workspaceSrcAliases(),
+      { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
+    ],
   },
   css: {
     // 与 pc-portal 一致：改用 sass 新编译器 API，避免刷屏的 legacy-js-api 弃用告警

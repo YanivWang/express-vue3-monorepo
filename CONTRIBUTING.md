@@ -13,13 +13,13 @@
 - 首个超级管理员（根目录已配置 `ADMIN_BOOTSTRAP_USERNAME` / `ADMIN_BOOTSTRAP_PASSWORD`，且 **`REDIS_URL` 等 env 齐备**）：`pnpm --filter @express-vue3-monorepo/rest-api exec tsx scripts/ensure-super-admin.ts`
 - 前端：`pnpm pc-portal:dev`（**5173**）、`pnpm pc-admin:dev`（**5174**）
 - 全仓库并行开发：`pnpm dev`
-- 数据库：`pnpm db:drop-create`、`pnpm db:dedupe-indexes`、`pnpm db:seed-categories`、`pnpm db:seed-post`（推荐顺序见 README「类目种子与合成帖子」）
+- 数据库：`pnpm db:drop-create`、`pnpm db:migrate`、`pnpm db:migrate:status`、`pnpm db:migrate:undo`、`pnpm db:dedupe-indexes`、`pnpm db:seed-categories`、`pnpm db:seed-post`（推荐顺序见 README「类目种子与合成帖子」）
 - 类型检查 / 质量：
   - **`pnpm typecheck`**：各包并行自有脚本（**日常与 CI 权威入口**）
   - **`pnpm typecheck:solution`**：根 `tsc -b`，**仅** `request-core` / `js-bridge` / `web-monitor`
   - **`pnpm typecheck:packages`**：仅 `packages/**` 并行 typecheck
   - `pnpm lint`（带 `--max-warnings 0`：**warning 与 error 同样会让门禁失败**，不要用 eslint-disable 或放宽规则来消化告警）、`pnpm lint:style`、`pnpm format:check`
-  - 提交前全套校验：`pnpm verify`（**先构建 workspace 包** → typecheck → lint → lint:style → format:check → 全仓单测 → 前端生产构建）
+  - 提交前全套校验：`pnpm verify`（**私有依赖白名单校验 `check:registry`** → **构建 workspace 包 `build:packages`** → typecheck → lint → lint:style → format:check → `test:all`（全仓单测 + `ci-editor` 校验单测）→ `build:frontend`）
     - 第一步不是可有可无的：`packages/*` 的 `exports` 在 **`node` 条件**下指向 `dist`，后端（rest-api）无论运行还是跑测试都走这条路。
       不先构建，改了包源码的测试就会**悄悄跑在上一次编译的旧产物上**——CI 因为有独立的构建作业不会重现，本地却看不出来。
     - 前端两个 app 的组件测试则通过 [`scripts/vitest-workspace-src-alias.ts`](scripts/vitest-workspace-src-alias.ts)
@@ -53,10 +53,10 @@ git diff --diff-filter=MD <重构前的提交> HEAD -- "*.spec.ts" "apps/fronten
 
 ## 前端环境变量
 
-| App       | 文件                                       | 关键变量                                                                                                                                |
-| --------- | ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
-| pc-portal | `apps/frontend/pc-portal/.env.development` | `VITE_API_BASE_URL`、`VITE_DEV_PROXY_TARGET`、`VITE_DEV_HMR_CLIENT_PORT`；示例见 [`.env.example`](apps/frontend/pc-portal/.env.example) |
-| pc-admin  | `apps/frontend/pc-admin/.env.development`  | 同上；网关/生产子路径另设 **`VITE_ADMIN_BASE=/pc-admin/`**（Compose 与生产镜像已注入）                                                  |
+| App       | 文件                                                                                 | 关键变量                                                                                                                                |
+| --------- | ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| pc-portal | `apps/frontend/pc-portal/.env.development`（本地按需从 `.env.example` 复制，不入库） | `VITE_API_BASE_URL`、`VITE_DEV_PROXY_TARGET`、`VITE_DEV_HMR_CLIENT_PORT`；示例见 [`.env.example`](apps/frontend/pc-portal/.env.example) |
+| pc-admin  | `apps/frontend/pc-admin/.env.development`                                            | 同上；网关/生产子路径另设 **`VITE_ADMIN_BASE=/pc-admin/`**（Compose 与生产镜像已注入）                                                  |
 
 两 app 经 `@express-vue3-monorepo/shared` 的 `createAppPcHttp` 发请求。**访问令牌只存在于内存**（`createTokenStorage`），刷新页面必然丢失，会话延续由服务端下发的 HttpOnly 刷新令牌 Cookie（`evm_refresh_token`）承担：启动时 `restoreSession()` 静默换回访问令牌，401 时由 request-core 单飞刷新并重放。因此前端**不再有** `pc_portal_access_token` / `pc_admin_access_token` 这类 JS 可读的令牌 Cookie。
 

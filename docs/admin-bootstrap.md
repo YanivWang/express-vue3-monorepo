@@ -44,7 +44,7 @@ pnpm exec tsx scripts/ensure-super-admin.ts
 2. **方式 B（生产）**：同样配置非空的 **`ADMIN_BOOTSTRAP_USERNAME`** / **`ADMIN_BOOTSTRAP_PASSWORD`** 后部署并启动，由 `bootstrapRbacIfNeeded()` 在首次无超级管理员时创建。
 3. **方式 C（不推荐）**：在熟悉迁移与种子语义的前提下，直接在 `Roles` / `Users` 表为某用户写入 `super_admin` 的 `roleId`。
 
-表结构由 `sequelize.sync` 与模型对齐（见 `apps/backend/rest-api/src/db.ts`）；开发阶段模型变更后推荐 **`pnpm db:drop-create`** 再启动。仅删库脚本见 `apps/backend/rest-api/scripts/reset-db.ts`。
+表结构由 `apps/backend/rest-api/src/migrations/*` 版本化迁移管理（见 `apps/backend/rest-api/src/db.ts`，任何环境均不再调用 `sequelize.sync()`）；服务启动时默认自动执行待跑迁移（`DB_AUTO_MIGRATE=0` 时可手动运行 **`pnpm db:migrate`**）。开发阶段如需清空重建库，可执行 **`pnpm db:drop-create`** 再启动或运行迁移。仅删库脚本见 `apps/backend/rest-api/scripts/reset-db.ts`。
 
 ## pc-admin 登录说明
 

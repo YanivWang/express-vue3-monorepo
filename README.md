@@ -6,7 +6,7 @@
 
 基于 **pnpm workspace** 的单体仓库：**Express REST API**（`apps/backend/rest-api`）、**Vue 3 / Vite** 前台与管理端（`apps/frontend/pc-portal`、`pc-admin`），共享逻辑置于 **`packages/*`**；根目录编排脚本、Docker Compose、统一代码规范与提交约定。
 
-[![Vue 3](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org/) [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/) [![Express](https://img.shields.io/badge/Express-000000?logo=express&logoColor=white)](https://expressjs.com/) [![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/) [![pnpm workspace](https://img.shields.io/badge/pnpm-workspace-F69220?logo=pnpm&logoColor=white)](https://pnpm.io/workspaces) [![Node.js ≥20](https://img.shields.io/badge/Node.js-%E2%89%A520-green?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Vue 3](https://img.shields.io/badge/Vue-3-4FC08D?logo=vuedotjs&logoColor=white)](https://vuejs.org/) [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/) [![Express](https://img.shields.io/badge/Express-000000?logo=express&logoColor=white)](https://expressjs.com/) [![Vite](https://img.shields.io/badge/Vite-646CFF?logo=vite&logoColor=white)](https://vitejs.dev/) [![pnpm workspace](https://img.shields.io/badge/pnpm-workspace-F69220?logo=pnpm&logoColor=white)](https://pnpm.io/workspaces) [![Node.js ≥22](https://img.shields.io/badge/Node.js-%E2%89%A522-green?logo=node.js&logoColor=white)](https://nodejs.org/)
 
 [**OpenAPI 契约**](docs/openapi.yaml) · [**首个管理员说明**](docs/admin-bootstrap.md) · [**权限路由对照**](docs/admin-permissions.md) · [**富文本编辑器接入**](docs/pc-portal-yaniv-editor.md)
 
@@ -87,7 +87,7 @@ _评论发表、字数限制、时间正/倒序；支持回复与删除；同页
 
 ![pc-portal 写文章](docs/pc-portal-screenshots/article-editor.png)
 
-_Yaniv Editor（`@yanivjs/yaniv-editor@^0.5.2`）：`/mine/editor` 写文章（`YanivEditor` + 本地草稿/发布），`/posts/:id` 详情以零内核 `YanivContentView`（`@yanivjs/yaniv-editor/content`）渲染；正文 HTML 入库。接入说明见 [`docs/pc-portal-yaniv-editor.md`](docs/pc-portal-yaniv-editor.md)。_
+_Yaniv Editor（`@yanivjs/yaniv-editor@^0.5.5`）：`/mine/editor` 写文章（`YanivEditor` + 本地草稿/发布），`/posts/:id` 详情以零内核 `YanivContentView`（`@yanivjs/yaniv-editor/content`）渲染；正文 HTML 入库。接入说明见 [`docs/pc-portal-yaniv-editor.md`](docs/pc-portal-yaniv-editor.md)。_
 
 ### 我的文章
 
@@ -167,14 +167,14 @@ _「权限矩阵」弹窗：为指定角色勾选一般权限（读写类目、�
 
 ## 技术栈
 
-| 类别       | 技术                                                                                                                                                                                                                                                                                                       |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 后端       | Node.js、Express（ESM）、TypeScript、Sequelize（迁移版本化）、MySQL、**Redis**（令牌黑名单 / 刷新令牌 / RBAC 缓存）、短时效 JWT + 可撤销刷新令牌、Zod                                                                                                                                                      |
-| 前端       | Vue 3、Vite、TypeScript、Pinia、Vue Router（pc-portal 等与 shared 对齐的栈，含 Element Plus 等）                                                                                                                                                                                                           |
-| 共享包     | `@express-vue3-monorepo/*`：`shared`、`request-core`（已用于 pc-portal / pc-admin）；`js-bridge`、`web-monitor`（workspace 库，**待接入**）                                                                                                                                                                |
-| 工程化     | pnpm workspace、pnpm catalog、ESLint、typescript-eslint、Prettier、Stylelint、Husky、lint-staged、Commitlint                                                                                                                                                                                               |
-| 契约与观测 | OpenAPI 3.0、Swagger UI；`web-monitor` 提供 Web Vitals / 客户端错误上报（可选接入）                                                                                                                                                                                                                        |
-| 测试       | `pnpm test` 并行跑全仓单测（rest-api + pc-portal + pc-admin + js-bridge，无外部依赖，构成 `verify` 一环）；`pnpm test:integration` 跑集成测试，需真实 MySQL + Redis，拉起完整应用打真实 HTTP；前端两个 app 用 Vitest + `@vue/test-utils` + happy-dom 做组件行为测试，见 CONTRIBUTING「组件重构与测试基线」 |
+| 类别       | 技术                                                                                                                                                                                                                                                                                                                                                                           |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 后端       | Node.js、Express（ESM）、TypeScript、Sequelize（迁移版本化）、MySQL、**Redis**（令牌黑名单 / 刷新令牌 / RBAC 缓存）、短时效 JWT + 可撤销刷新令牌、Zod                                                                                                                                                                                                                          |
+| 前端       | Vue 3、Vite、TypeScript、Pinia、Vue Router（pc-portal 等与 shared 对齐的栈，含 Element Plus 等）                                                                                                                                                                                                                                                                               |
+| 共享包     | `@express-vue3-monorepo/*`：`shared`、`request-core`（已用于 pc-portal / pc-admin）；`js-bridge`、`web-monitor`（workspace 库，**待接入**）                                                                                                                                                                                                                                    |
+| 工程化     | pnpm workspace、pnpm catalog、ESLint、typescript-eslint、Prettier、Stylelint、Husky、lint-staged、Commitlint                                                                                                                                                                                                                                                                   |
+| 契约与观测 | OpenAPI 3.0、Swagger UI；`web-monitor` 提供 Web Vitals / 客户端错误上报（可选接入）                                                                                                                                                                                                                                                                                            |
+| 测试       | `pnpm test` 并行跑全仓单测（rest-api + pc-portal + pc-admin + shared + js-bridge，无外部依赖；`pnpm test:all` 追加 `scripts/ci-editor/install.test.mjs`，构成 `verify` 一环）；`pnpm test:integration` 跑集成测试，需真实 MySQL + Redis，拉起完整应用打真实 HTTP；前端两个 app 用 Vitest + `@vue/test-utils` + happy-dom 做组件行为测试，见 CONTRIBUTING「组件重构与测试基线」 |
 
 ---
 
@@ -231,7 +231,7 @@ pnpm pc-admin:dev
 | `RATE_LIMIT_GLOBAL_MAX` 等 `RATE_LIMIT_*`                | 可选；限流阈值，默认全局 15 分钟 / 1000 次、注册登录 1 分钟 / 10 次、刷新接口 1 分钟 / 30 次（只统计**携带了刷新 Cookie** 的失败请求；没带凭证的尝试不占额度，否则匿名访客的首屏会把桶吃满）。**计数存于 Redis（key 前缀 `rl:`），多副本共用同一个桶**；Redis 异常时放行并记 error 日志，不因限流把请求打成 500                                  |
 | `SHUTDOWN_TIMEOUT_MS`                                    | 可选；收到 SIGTERM 后等待在途请求收尾的上限，默认 **8000**；须小于编排层宽限期（`docker stop` 默认 10s）                                                                                                                                                                                                                                         |
 | `SHUTDOWN_DRAIN_MS`                                      | 可选；**摘流量等待**（毫秒），默认 **0**。收到 SIGTERM 后 `/ready` 立刻返回 503，但探针是轮询的——翻完就关监听会让编排层来不及摘除本实例，滚动更新期间出现零星 502。该值即留给编排层「看见并摘掉」的时间，取略大于一个就绪探针周期。单机 Compose 无需，K8s/多副本应显式配置                                                                       |
-| `LOG_TO_FILE`                                            | 可选；设为 **`1`** 时日志额外落盘到 `logs/`。默认只走 stdout（容器内写文件既看不到也留不住）                                                                                                                                                                                                                                                     |
+| `LOG_TO_FILE`                                            | 可选；设为 **`1`** 时 winston 日志额外落盘到 `apps/backend/rest-api/logs/`（见 `src/utils/logger.ts`）。默认只走 stdout（容器内写文件既看不到也留不住）                                                                                                                                                                                          |
 
 Compose 默认将 MySQL 的 Unix socket 目录只读挂载给后端（`DB_SOCKET_PATH=/var/run/mysqld/mysqld.sock`），不共享数据目录。宿主机直接连 MySQL 8.4 时，可指定本机 socket 路径，或用 `DB_SERVER_PUBLIC_KEY_FILE` 指向通过可信途径取得的服务器公钥文件，两项互斥。项目默认保留 mysql2 的连接校验。连接本仓开发容器时可通过 `docker cp express-vue3-monorepo-mysql-dev:/var/lib/mysql/public_key.pem "$HOME/evm-dev-public.pem"` 获取该实例的公钥，然后将公钥绝对路径传给宿主机进程。重建 MySQL 数据卷后需要更新公钥。
 
@@ -256,27 +256,27 @@ Compose 默认将 MySQL 的 Unix socket 目录只读挂载给后端（`DB_SOCKET
 
 ## 常用命令
 
-| 功能                                                       | 命令                                                                                       |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| 并行对所有含 `dev` 的包执行 dev                            | `pnpm dev`                                                                                 |
-| 宿主运行后端                                               | `pnpm rest-api:dev` / `pnpm rest-api:dev:debug` / `pnpm rest-api:start`                    |
-| 宿主运行前端                                               | `pnpm pc-portal:dev` / `pnpm pc-admin:dev`                                                 |
-| 删库并重建 MySQL 库（`DROP DATABASE` + `CREATE`）          | `pnpm db:drop-create`（或 filter 同包 `db:drop-create`）                                   |
-| 执行数据库迁移 / 查看状态 / 回滚一步                       | `pnpm db:migrate` / `pnpm db:migrate:status` / `pnpm db:migrate:undo`                      |
-| 仅 MySQL 索引去重（历史库补救用；新库已由迁移 0002 根治）  | `pnpm db:dedupe-indexes`                                                                   |
-| 写入 IT 示例类目（会 `connectDatabase`；仅空类目表时写入） | `pnpm db:seed-categories`                                                                  |
-| 幂等创建/更新超级管理员                                    | `pnpm --filter @express-vue3-monorepo/rest-api exec tsx scripts/ensure-super-admin.ts`     |
-| 单元测试                                                   | `pnpm test`（全仓并行：rest-api + pc-portal + pc-admin + js-bridge；无需外部依赖）         |
-| 集成测试（需 MySQL + Redis）                               | `pnpm test:integration`                                                                    |
-| 类型检查（全仓权威入口）                                   | `pnpm typecheck`                                                                           |
-| 纯 TS workspace 包的 `tsc -b` 构图                         | `pnpm typecheck:solution`                                                                  |
-| 仅 packages 并行 typecheck                                 | `pnpm typecheck:packages`                                                                  |
-| Lint / 样式 / 格式                                         | `pnpm lint` · `pnpm lint:style` · `pnpm format`（及对应 `:fix` / `:check`）                |
-| 提交前全套校验                                             | `pnpm verify`                                                                              |
-| Docker 开发栈                                              | `pnpm docker:dev` / `pnpm docker:dev:down` / `pnpm docker:dev:debug`                       |
-| 容器内 pnpm                                                | `pnpm docker:install` / `pnpm docker:pnpm`                                                 |
-| Docker 测试 / 生产                                         | `pnpm docker:test` / `pnpm docker:prod`                                                    |
-| **索引去重 + 清帖 + 合成灌帖（HTTP，不含类目）**           | `pnpm db:seed-post`（须 **API 已启动** 且已 **`pnpm db:seed-categories`** 或已有等价类目） |
+| 功能                                                       | 命令                                                                                                                                   |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| 并行对所有含 `dev` 的包执行 dev                            | `pnpm dev`                                                                                                                             |
+| 宿主运行后端                                               | `pnpm rest-api:dev` / `pnpm rest-api:dev:debug` / `pnpm rest-api:start`                                                                |
+| 宿主运行前端                                               | `pnpm pc-portal:dev` / `pnpm pc-admin:dev`                                                                                             |
+| 删库并重建 MySQL 库（`DROP DATABASE` + `CREATE`）          | `pnpm db:drop-create`（或 filter 同包 `db:drop-create`）                                                                               |
+| 执行数据库迁移 / 查看状态 / 回滚一步                       | `pnpm db:migrate` / `pnpm db:migrate:status` / `pnpm db:migrate:undo`                                                                  |
+| 仅 MySQL 索引去重（历史库补救用；新库已由迁移 0002 根治）  | `pnpm db:dedupe-indexes`                                                                                                               |
+| 写入 IT 示例类目（会 `connectDatabase`；仅空类目表时写入） | `pnpm db:seed-categories`                                                                                                              |
+| 幂等创建/更新超级管理员                                    | `pnpm --filter @express-vue3-monorepo/rest-api exec tsx scripts/ensure-super-admin.ts`                                                 |
+| 单元测试                                                   | `pnpm test`（全仓并行：rest-api + pc-portal + pc-admin + shared + js-bridge；无需外部依赖）；`pnpm test:all` 追加 `ci-editor` 校验单测 |
+| 集成测试（需 MySQL + Redis）                               | `pnpm test:integration`                                                                                                                |
+| 类型检查（全仓权威入口）                                   | `pnpm typecheck`                                                                                                                       |
+| 纯 TS workspace 包的 `tsc -b` 构图                         | `pnpm typecheck:solution`                                                                                                              |
+| 仅 packages 并行 typecheck                                 | `pnpm typecheck:packages`                                                                                                              |
+| Lint / 样式 / 格式                                         | `pnpm lint` · `pnpm lint:style` · `pnpm format`（及对应 `:fix` / `:check`）                                                            |
+| 提交前全套校验                                             | `pnpm verify`                                                                                                                          |
+| Docker 开发栈                                              | `pnpm docker:dev` / `pnpm docker:dev:down` / `pnpm docker:dev:debug`                                                                   |
+| 容器内 pnpm                                                | `pnpm docker:install` / `pnpm docker:pnpm`                                                                                             |
+| Docker 测试 / 生产                                         | `pnpm docker:test` / `pnpm docker:prod`                                                                                                |
+| **清帖 + 合成灌帖（HTTP，不含类目）**                      | `pnpm db:seed-post`（须 **API 已启动** 且已 **`pnpm db:seed-categories`** 或已有等价类目）                                             |
 
 ### 公开 CI 与本地验收
 
@@ -301,7 +301,7 @@ Compose 默认将 MySQL 的 Unix socket 目录只读挂载给后端（`DB_SOCKET
 
 ## 类目种子与合成帖子（推荐）
 
-**职责拆分**：**`pnpm db:seed-categories`** 只负责建表、RBAC bootstrap 与 IT 示例类目；**`pnpm db:seed-post`** 只负责索引去重、清帖与经 HTTP 灌入合成内容（**不再**种类目）。
+**职责拆分**：**`pnpm db:seed-categories`** 只负责建表、RBAC bootstrap 与 IT 示例类目；**`pnpm db:seed-post`** 只负责清帖与经 HTTP 灌入合成内容（**不再**种类目，也不再前置索引去重；历史库去重请单独运行 `pnpm db:dedupe-indexes`）。
 
 ### 空库到完整合成数据（推荐顺序）
 
@@ -310,11 +310,11 @@ Compose 默认将 MySQL 的 Unix socket 目录只读挂载给后端（`DB_SOCKET
 1. **`pnpm db:drop-create`** — 删除并重建 `DB_NAME` 指向的数据库（仅空库，不含表）。
 2. **`pnpm db:seed-categories`** — 脚本内会 `connectDatabase()`（**建表** + **`bootstrapRbacIfNeeded`**，含首个 `super_admin` 等）并写入 [`it-category-seed.json`](apps/backend/rest-api/scripts/it-category-seed.json) 中的「IT技术」类目（**仅当类目条数为 0 时写入**）。
 3. **先启动 API** — 例如 `pnpm rest-api:dev`，或 `pnpm docker:dev` 使网关/后端可达；宿主直连时请把 [`synthetic-it.env`](apps/backend/rest-api/scripts/synthetic-it.env) 中的 **`REST_API_BASE`** 与端口对齐（默认 `http://127.0.0.1:2026/api` 对应 Compose 网关）。
-4. **`pnpm db:seed-post`** — **仅**负责：索引去重 → 清帖（及 `uploads/posts/`、manifest）→ **HTTP** 灌入合成帖子与评论（**不会**再写入类目）。
+4. **`pnpm db:seed-post`** — **仅**负责：清帖（及 `uploads/posts/`、manifest）→ **HTTP** 灌入合成帖子与评论（**不会**再写入类目或执行索引去重）。
 
 若跳过第 2 步，须以其它方式保证库内已有 synthetic-it 期望的分类树，否则第 4 步会失败。根目录 **`ADMIN_BOOTSTRAP_*`** 须已配置，以便 bootstrap / 合成登录。
 
-**`pnpm db:seed-post` 执行内容**（**不含**类目）：索引去重 → 清帖（含 `uploads/posts/` 与 manifest）→ HTTP 灌入合成帖子与评论。**仅清帖**：`pnpm --filter @express-vue3-monorepo/rest-api exec tsx scripts/synthetic-it-clear-posts.ts`。
+**`pnpm db:seed-post` 执行内容**（**不含**类目）：清帖（含 `uploads/posts/` 与 manifest）→ HTTP 灌入合成帖子与评论。**仅清帖**：`pnpm --filter @express-vue3-monorepo/rest-api exec tsx scripts/synthetic-it-clear-posts.ts`。
 
 **环境**：脚本合并 monorepo 根 dotenv 与 [`synthetic-it.env`](apps/backend/rest-api/scripts/synthetic-it.env)（`REST_API_*`、`SYNTHETIC_*` 等）；**`ADMIN_BOOTSTRAP_*` 仅来自根目录 `.env.*`**。管理员认证优先级：`REST_API_IMPORT_TOKEN` → `REST_API_IMPORT_USERNAME`/`PASSWORD` → `ADMIN_BOOTSTRAP_*` 登录；**用账号口令时，访问令牌（默认 15 分钟）过期会自动重新登录续期**，直接给 `REST_API_IMPORT_TOKEN` 则无法续期。详见 `synthetic-it-resolve-import-token.ts` 与 [`docs/admin-bootstrap.md`](docs/admin-bootstrap.md)。
 
@@ -335,9 +335,12 @@ express-vue3-monorepo/
 │   │       │   ├── app.ts
 │   │       │   ├── config/
 │   │       │   ├── controllers/
+│   │       │   ├── db/              # 迁移运行器（migrator.ts）
 │   │       │   ├── db.ts
 │   │       │   ├── env.ts
+│   │       │   ├── lifecycle.ts     # 优雅退出与摘流量控制
 │   │       │   ├── middlewares/
+│   │       │   ├── migrations/      # 版本化 DDL 迁移（0001～0006）
 │   │       │   ├── models/
 │   │       │   ├── rbac/
 │   │       │   ├── redis.ts
@@ -346,6 +349,7 @@ express-vue3-monorepo/
 │   │       │   ├── server.ts
 │   │       │   ├── services/
 │   │       │   ├── swagger.ts
+│   │       │   ├── test/            # 集成测试基座
 │   │       │   ├── types/
 │   │       │   └── utils/
 │   │       ├── nodemon.json
@@ -353,7 +357,8 @@ express-vue3-monorepo/
 │   │       ├── tsconfig.base.json
 │   │       ├── tsconfig.build.json
 │   │       ├── tsconfig.json
-│   │       └── vitest.config.ts
+│   │       ├── vitest.config.ts
+│   │       └── vitest.integration.config.ts
 │   └── frontend/
 │       ├── pc-portal/       # 门户（@express-vue3-monorepo/pc-portal）
 │       └── pc-admin/        # 管理端（@express-vue3-monorepo/pc-admin；Docker 网关 `/pc-admin/`）
@@ -362,6 +367,7 @@ express-vue3-monorepo/
 │   ├── request-core/
 │   ├── js-bridge/
 │   └── web-monitor/
+├── scripts/                 # 私有源守卫、CI 编辑器复现、部署/浏览器冒烟与开发脚本
 ├── docker/                  # Compose、Dockerfile、网关 Nginx
 ├── docs/
 │   ├── openapi.yaml
@@ -371,7 +377,9 @@ express-vue3-monorepo/
 │   ├── pc-portal-screenshots/ # README 界面预览用图（pc-portal）
 │   └── pc-admin-screenshots/   # README 界面预览用图（pc-admin）
 └── .github/
-    └── CODEOWNERS
+    ├── CODEOWNERS
+    ├── dependabot.yml
+    └── workflows/ci.yml
 ```
 
 ---
@@ -472,7 +480,7 @@ pnpm docker:prod
 - 根 [`.npmrc`](.npmrc) 若配置了镜像，CI 海外环境可按需指定 registry。
 - `.gitignore` 默认忽略 `.env.*`，但**显式放行了 `.env.example` 与 `.env.development`**——后者带有可直接使用的开发口令（`JWT_SECRET`、`ADMIN_BOOTSTRAP_PASSWORD`、`DB_PWD`、`MYSQL_ROOT_PASSWORD`、`REDIS_PASSWORD`）。**这是为「clone 即可跑」做的取舍，不是安全实践**：`.env.test` / `.env.production` 仍被忽略，切勿比照办理。文件内所有值都必须是占位符；本地私有覆盖请写 `.env.development.local`。**若曾在其中填过真实口令，改文件并不能把它从 git 历史里抹掉，必须直接轮换该口令。**
 - 本地私有覆盖请写入 **`.env.development.local`**（已忽略）；密钥一旦进入 Git 历史，删文件不等于撤销，须在目标环境**轮换**。
-- `apps/backend/rest-api/scripts/synthetic-it.env` 同样被跟踪，其 **`SYNTHETIC_PEXELS_API_KEY` 目前填有真实 Key**；自建部署请清空并改用不入库的 `synthetic-it.env.local`。
+- `apps/backend/rest-api/scripts/synthetic-it.env` 同样被跟踪，其 `SYNTHETIC_PEXELS_API_KEY` 与 `SYNTHETIC_LLM_API_KEY` 保持留空；本地如需拉图或调用 LLM，请写入不入库的 `synthetic-it.env.local`（若历史提交曾包含真实 Key，请在对应平台轮换）。
 - 必填项见 `apps/backend/rest-api/src/env.ts`（含 **`REDIS_URL`**）。首个后台账号见 [`docs/admin-bootstrap.md`](docs/admin-bootstrap.md)。
 
 ---

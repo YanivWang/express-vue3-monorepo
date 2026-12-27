@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 export function checkEditorArchive(lock, data) {
   const entries = [
     ...lock.matchAll(
-      /^  '@yanivjs\/yaniv-editor@([\d.]+)':\s+resolution: \{integrity: (sha512-[^}]+)\}/gm,
+      /^ {2}'@yanivjs\/yaniv-editor@([\d.]+)':\s+resolution: \{integrity: (sha512-[^}]+)\}/gm,
     ),
   ];
   if (entries.length !== 1) throw new Error("锁文件必须且只能包含一个带校验值的编辑器版本");
